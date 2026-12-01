@@ -250,6 +250,27 @@ console.log("\nHub plan: connection times, outbound flights, mix of origins");
   await js("localStorage.removeItem('adeyiq-ships');localStorage.removeItem('adeyiq-hub')");
 }
 
+console.log("\nModule 2 proration: through cargo prorated by distance at the hub");
+{
+  await go("/build");
+  await js("localStorage.removeItem('adeyiq-ships');localStorage.setItem('adeyiq-m2',JSON.stringify({on:true,cur:'USD'}));localStorage.setItem('adeyiq-hub',JSON.stringify({on:true,code:'ADD',flights:[{id:'a',no:'ADQ601',dst:'NBO',dep:'2027-01-15T14:00',ac:'B787-9'}]}))");
+  await go("/build");
+  const csv = "AWB,Goods,Pieces,Weight kg,L,W,H,Origin,Destination,Rate per kg\n000-40000011,Parts,2,1000,100,80,60,LOS,NBO,2\n";
+  await js("(async()=>{const dt=new DataTransfer();dt.items.add(new File([" + JSON.stringify(csv) + "],'pro.csv'));const f=document.getElementById('file');f.files=dt.files;f.dispatchEvent(new Event('change'));await new Promise(r=>setTimeout(r,1500))})()");
+  const bar = () => js("document.getElementById('m2Sum').innerText");
+  check((await bar()).startsWith("Revenue on this onward leg (from the hub), prorated by distance") && (await js("/this leg \\d+% = USD/.test(document.getElementById('cargo').innerText)")), "with the hub plan on, through cargo counts only its share of the onward leg: " + (await bar()).slice(0, 90));
+  const setD = (k, v) => js("(()=>{const e=document.querySelector('#m2Dist [data-dist=\"" + k + "\"]');e.value='" + v + "';e.dispatchEvent(new Event('change',{bubbles:true}))})()");
+  check(await js("!!document.querySelector('#m2Dist [data-dist=\"ADD-LOS\"]')&&!!document.querySelector('#m2Dist [data-dist=\"ADD-NBO\"]')"), "the routes of the through cargo are listed with their distance");
+  await setD("ADD-LOS", 4000); await sleep(300); await setD("ADD-NBO", 1000); await sleep(500);
+  check((await bar()).includes("USD 400") && (await js("document.getElementById('cargo').innerText.includes('this leg 20% = USD 400')")), "own distances: 1,000 of 5,000 km gives the onward leg 20% of USD 2,000");
+  await js("(()=>{const e=document.getElementById('m2Leg');e.value='in';e.dispatchEvent(new Event('change'))})()"); await sleep(400);
+  await js("(()=>{const e=document.getElementById('m2Cost');e.value='0.5';e.dispatchEvent(new Event('change'))})()"); await sleep(500);
+  check((await bar()).startsWith("Revenue on this first leg (to the hub), prorated by distance USD 1,600") && (await bar()).includes("leg cost USD 500 · contribution USD 1,100"), "the first leg gets 80%, and the leg cost gives the contribution: " + (await bar()).slice(0, 140));
+  const rep = await js("(()=>{const w={h:'',document:{open(){},write(x){w.h+=x},close(){}},focus(){},print(){}};const o=window.open;window.open=()=>w;document.getElementById('m2Prt').click();window.open=o;return w.h})()");
+  check(rep.includes("Proration by distance") && rep.includes("LOS–ADD–NBO: 4,000 + 1,000 km, this leg 80%") && rep.includes("This leg USD") && rep.includes("contribution USD 1,100"), "the revenue report shows the through total, this leg's share, the distances and the contribution");
+  await js("localStorage.removeItem('adeyiq-ships');localStorage.removeItem('adeyiq-m2');localStorage.removeItem('adeyiq-hub')");
+}
+
 console.log("\nHelp and glossary");
 {
   const isOpen = () => js("!!(document.getElementById('adqHelp')||{}).open");
