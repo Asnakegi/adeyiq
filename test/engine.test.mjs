@@ -690,3 +690,28 @@ test("hub: each shipment takes the earliest outbound flight to its destination i
   const t = hub.hubAssign([s("9", { dst: "NBO", rdy: "2026-12-02T09:30" })], H);
   assert.equal(t["9"].k, "tight", "30 min to spare");
 });
+
+// ---------- Module 2 proration: through cargo earns its revenue over the legs, by distance ----------
+const pro = (() => {
+  const c = vm.createContext({ Math });
+  vm.runInContext(slice("/* Module 2 proration", "/* end proration */") + "\nthis.P={gcKm,routeKm,legShare,pairKey};", c);
+  return c.P;
+})();
+test("proration: great-circle distances from approximate airport positions, your own distance first", () => {
+  const near = (v, want, tol) => assert.ok(Math.abs(v - want) <= tol, `${v} km, about ${want}`);
+  near(pro.gcKm("ADD", "NBO"), 1160, 40); near(pro.gcKm("NBO", "ADD"), 1160, 40);
+  near(pro.gcKm("LHR", "JFK"), 5540, 60); near(pro.gcKm("DXB", "LHR"), 5470, 60);
+  assert.equal(pro.gcKm("ADD", "XXX"), null, "unknown airport");
+  assert.equal(pro.routeKm("LOS", "ADD", { "ADD-LOS": 4000 }).km, 4000, "own figure (either direction)");
+  assert.equal(pro.routeKm("LOS", "ADD", {}).own, false);
+});
+test("proration: the flight's leg gets its share of the distance; cargo that does not pass the hub keeps 100%", () => {
+  const own = { "ADD-LOS": 4000, "ADD-NBO": 1000 }, s = { org: "LOS", dst: "NBO" };
+  assert.equal(pro.legShare(s, "ADD", "out", own).share, 0.2, "onward leg 1,000 of 5,000 km");
+  assert.equal(pro.legShare(s, "ADD", "in", own).share, 0.8, "first leg 4,000 of 5,000 km");
+  assert.equal(pro.legShare({ org: "ADD", dst: "NBO" }, "ADD", "out", own).share, 1, "starts at the hub");
+  assert.equal(pro.legShare({ org: "LOS", dst: "ADD" }, "ADD", "in", own).share, 1, "ends at the hub");
+  assert.equal(pro.legShare({ org: "", dst: "NBO" }, "ADD", "out", own).share, 1, "no origin");
+  const u = pro.legShare({ org: "ZZZ", dst: "NBO" }, "ADD", "out", {});
+  assert.ok(u.share === 1 && u.unknown, "unknown distance: 100% and flagged");
+});
