@@ -213,7 +213,9 @@ test("header names are matched by their words, chargeable weight is never gross 
   assert.equal(imp.headerField("L (cm)").unit, "cm");
   assert.equal(imp.headerField("Dims in inches").unit, "in");
   assert.equal(imp.headerField("Weight (lbs)").wunit, "lb");
-  for (const h of ["__proto__", "constructor", "prototype", "Destination", "Remarks"]) assert.equal(k(h), "", h);
+  for (const h of ["__proto__", "constructor", "prototype", "Remarks"]) assert.equal(k(h), "", h);
+  // hub plan columns
+  for (const [h, f] of [["Destination", "dst"], ["Origin", "org"], ["Inbound flight", "inb"], ["ETA", "rdy"], ["Ready at hub", "rdy"], ["Status", "st"], ["Through ULD", "thr"]]) assert.equal(k(h), f, h);
 });
 
 test("dimensions in one cell, in every common notation and unit", () => {
@@ -643,4 +645,48 @@ test("Module 2: a rate sheet matches the most specific line (AWB, then SHC, then
   assert.equal(m({ nat: "Machinery" }).rate, 1.5, "the default line");
   assert.equal(imp.rsMatch(imp.rsParse([["Rate"], ["", ""]]).lines, { nat: "x", shc: [] }), null);
   assert.match(imp.rsParse([["AWB", "Goods"], ["1", "x"]]).err, /No rate column/);
+});
+
+// ---------- hub plan: ready times, connection rules (MCT), assignment to outbound flights ----------
+const hub = (() => {
+  const c = vm.createContext({ Math, Date, Number, String, Array, Object, JSON, isNaN, localStorage: { getItem: () => null, setItem() {} } });
+  vm.runInContext(slice("/* ---------- hub: connections", "/* ---------- build ULDs") + "\nthis.H={hubMct,hubAssign,hubClean,MCTD};", c);
+  return c.H;
+})();
+test("hub: ready times are read from files day first (ISO safest; Excel's m/d/yy month first)", () => {
+  const w = (v) => imp.rowsToShips([["AWB", "Pieces", "Weight", "Dims", "Origin", "Destination", "ETA", "Status", "Through ULD"], ["000-12345675", "2", "100", "60x40x40", v, "nbo", "x", "", ""]]);
+  const at = (v) => imp.rowsToShips([["AWB", "Pieces", "Weight", "Dims", "Destination", "ETA"], ["000-12345675", "2", "100", "60x40x40", "NBO", v]]).list[0].rdy;
+  assert.equal(at("2026-12-02 14:30"), "2026-12-02T14:30");
+  assert.equal(at("02/12/2026 14:30"), "2026-12-02T14:30", "day first");
+  assert.equal(at("13/12/2026 06:05"), "2026-12-13T06:05");
+  assert.equal(at("12/2/26 14:30"), "2026-12-02T14:30", "Excel text m/d/yy");
+  assert.equal(at("not a date"), "");
+  const r = imp.rowsToShips([["AWB", "Pcs", "Weight", "Dims", "Origin", "Destination", "Inbound flight", "Ready at hub", "Status", "Through ULD"], ["000-12345675", "2", "100", "60x40x40", "los", "nbo", "adq402", "2026-12-02 09:15", "Booked", "yes"]]);
+  const s = r.list[0];
+  assert.equal(JSON.stringify([s.org, s.dst, s.inb, s.rdy, s.st, s.thr]), JSON.stringify(["LOS", "NBO", "ADQ402", "2026-12-02T09:15", "booked", true]));
+  assert.ok(w("2026-12-02 10:00").list.length === 1);
+});
+test("hub: the strictest connection rule that fits the shipment counts", () => {
+  const m = hub.MCTD, s = (o) => ({ shc: [], dg: "", prio: "", thr: false, ...o });
+  assert.equal(hub.hubMct(s({}), m), m.gen);
+  assert.equal(hub.hubMct(s({ thr: true }), m), m.thr, "through ULD is quicker");
+  assert.equal(hub.hubMct(s({ thr: true, dg: "3" }), m), m.dg, "DG is stricter even in a through ULD");
+  assert.equal(hub.hubMct(s({ shc: ["PER", "COL"] }), m), Math.max(m.gen, m.per));
+  assert.equal(hub.hubMct(s({ thr: true, prio: "mail" }), m), Math.max(m.thr, m.mail));
+});
+test("hub: each shipment takes the earliest outbound flight to its destination it can still connect to", () => {
+  const H = hub.hubClean({ on: true, mct: { gen: 240, thr: 120 }, flights: [
+    { id: "a", no: "ADQ601", dst: "NBO", dep: "2026-12-02T14:00" }, { id: "b", no: "ADQ603", dst: "NBO JNB", dep: "2026-12-02T22:00" }, { id: "c", no: "ADQ701", dst: "ACC", dep: "2026-12-02T12:00" }] });
+  const s = (id, o) => ({ id, shc: [], dg: "", prio: "", thr: false, ...o });
+  const A = hub.hubAssign([
+    s("1", { dst: "NBO", rdy: "2026-12-02T08:00" }), s("2", { dst: "NBO", rdy: "2026-12-02T11:00" }), s("3", { dst: "NBO", rdy: "2026-12-02T11:00", thr: true }),
+    s("4", { dst: "JNB", rdy: "2026-12-02T19:30" }), s("5", { dst: "ACC", rdy: "2026-12-02T10:00" }), s("6", { dst: "DXB", rdy: "2026-12-02T08:00" }), s("7", { dst: "NBO" }), s("8", {})], H);
+  assert.equal(A["1"].f, "a"); assert.equal(A["1"].k, "ok"); assert.equal(A["1"].wait, 360); assert.equal(A["1"].slack, 120);
+  assert.equal(A["2"].f, "b", "3 h before ADQ601 is under the 4 h MCT: next flight"); assert.equal(JSON.stringify(A["2"].missed), JSON.stringify(["a"]));
+  assert.equal(A["3"].f, "a", "a through ULD makes the 3 h connection"); assert.equal(A["3"].k, "ok");
+  assert.equal(A["4"].f, null, "2.5 h before the last JNB flight"); assert.equal(A["4"].k, "miss"); assert.equal(A["4"].gap, 150);
+  assert.equal(A["5"].k, "miss", "ACC leaves 2 h after it is ready");
+  assert.equal(A["6"].k, "noflt"); assert.equal(A["7"].f, "a"); assert.equal(A["7"].k, "notime"); assert.equal(A["8"].k, "nodst");
+  const t = hub.hubAssign([s("9", { dst: "NBO", rdy: "2026-12-02T09:30" })], H);
+  assert.equal(t["9"].k, "tight", "30 min to spare");
 });
