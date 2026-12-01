@@ -223,6 +223,33 @@ console.log("\nModule 2: access code, rate, priority, currency");
   await js("localStorage.removeItem('adeyiq-m2');localStorage.removeItem('adeyiq-ships')");
 }
 
+console.log("\nHub plan: connection times, outbound flights, mix of origins");
+{
+  await go("/build");
+  await js("localStorage.removeItem('adeyiq-ships');localStorage.removeItem('adeyiq-hub')");
+  await go("/build");
+  check(await js("getComputedStyle(document.getElementById('hubCard')).display==='none'"), "the hub plan is hidden until it is opened");
+  await js("document.getElementById('hubBtn').click()"); await sleep(400);
+  const setF = (i, k, v) => js("(()=>{const e=document.querySelectorAll('#hubFlights [data-k=\"" + k + "\"]')[" + i + "];e.value=" + JSON.stringify(v) + ";e.dispatchEvent(new Event('change',{bubbles:true}))})()");
+  for (const [i, no, dst, dep] of [[0, "ADQ601", "NBO", "2027-01-15T14:00"], [1, "ADQ603", "NBO JNB", "2027-01-15T22:00"]]) {
+    await js("document.getElementById('hubAdd').click()"); await sleep(200);
+    await setF(i, "no", no); await setF(i, "dst", dst); await setF(i, "dep", dep); await sleep(200);
+  }
+  const csv = "AWB,Goods,Pieces,Weight kg,L,W,H,Origin,Destination,Inbound flight,ETA,Status\n000-30000011,Spare parts,4,400,100,80,60,LOS,NBO,ADQ402,2027-01-15 08:00,Arrived\n000-30000022,Textiles,6,300,80,60,50,ACC,NBO,ADQ404,2027-01-15 09:30,Booked\n000-30000033,Phones,3,150,60,40,40,ACC,NBO,ADQ404,2027-01-15 11:00,Booked\n000-30000044,Machinery,1,500,120,100,90,LOS,JNB,ADQ402,2027-01-15 20:00,Arrived\n";
+  await js("(async()=>{const dt=new DataTransfer();dt.items.add(new File([" + JSON.stringify(csv) + "],'hub.csv'));const f=document.getElementById('file');f.files=dt.files;f.dispatchEvent(new Event('change'));await new Promise(r=>setTimeout(r,1500))})()");
+  const board = await js("document.getElementById('hubBoard').innerText");
+  check(board.includes("ADQ601 → NBO") && /2 shipments · 700 kg/.test(board) && board.includes("from LOS 1, ACC 1") && board.includes("1 booked, not arrived (300 kg)"), "the board shows each outbound flight with its shipments, weight, origin mix and booked loads: " + board.slice(0, 160).replace(/\s+/g, " "));
+  check(/ADQ603 → NBO JNB[\s\S]*1 shipment · 150 kg/.test(board) && board.includes("1 shipment without a connection") && board.includes("000-30000044") && board.includes("needs 4h00 MCT"), "a shipment ready 11:00 misses the 14:00 flight (4 h MCT) and goes on the next; one ready too late has no connection");
+  check(await js("document.getElementById('cargo').innerText.includes('ACC → NBO on ADQ601')"), "the cargo list shows origin, destination and the connecting flight");
+  await js("document.querySelector('[data-hbuild]').click()"); await sleep(1200);
+  check((await js("document.getElementById('hubSelTxt').innerText")).includes("Building ADQ601 → NBO: 2 shipments") && (await js("document.getElementById('cargoN').textContent")).startsWith("2 ·") && /ULD/.test(await js("document.getElementById('st1s').textContent")), "Build this flight builds only that flight's mixed cargo");
+  await js("document.getElementById('hubAll').click()"); await sleep(800);
+  check((await js("document.getElementById('cargoN').textContent")).startsWith("4 ·"), "Show all cargo goes back to the whole list");
+  await js("document.getElementById('hubOff').click()"); await sleep(400);
+  check(await js("getComputedStyle(document.getElementById('hubCard')).display==='none'&&JSON.parse(localStorage.getItem('adeyiq-hub')).flights.length===2"), "closing the hub plan keeps the flights in this browser");
+  await js("localStorage.removeItem('adeyiq-ships');localStorage.removeItem('adeyiq-hub')");
+}
+
 console.log("\nHelp and glossary");
 {
   const isOpen = () => js("!!(document.getElementById('adqHelp')||{}).open");
