@@ -268,6 +268,7 @@ console.log("\nModule 2 proration: through cargo prorated by distance at the hub
   check((await bar()).startsWith("Revenue on this first leg (to the hub), prorated by distance USD 1,600") && (await bar()).includes("leg cost USD 500 · contribution USD 1,100"), "the first leg gets 80%, and the leg cost gives the contribution: " + (await bar()).slice(0, 140));
   const rep = await js("(()=>{const w={h:'',document:{open(){},write(x){w.h+=x},close(){}},focus(){},print(){}};const o=window.open;window.open=()=>w;document.getElementById('m2Prt').click();window.open=o;return w.h})()");
   check(rep.includes("Proration by distance") && rep.includes("LOS–ADD–NBO: 4,000 + 1,000 km, this leg 80%") && rep.includes("This leg USD") && rep.includes("contribution USD 1,100"), "the revenue report shows the through total, this leg's share, the distances and the contribution");
+  check(rep.includes("<h2>Revenue by AWB</h2>") && rep.includes("LOS → ADD → NBO") && rep.includes('>2,000</td><td class="n">1,600 <span style="color:#697386">80%</span></td><td class="n">400 <span style="color:#697386">20%</span></td><td class="n"><b>1,600</b>'), "each AWB shows its total, the prorated revenue of both legs and what this flight earns");
   await js("localStorage.removeItem('adeyiq-ships');localStorage.removeItem('adeyiq-m2');localStorage.removeItem('adeyiq-hub')");
 }
 
