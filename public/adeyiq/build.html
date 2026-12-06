@@ -233,6 +233,7 @@ details.settings summary{cursor:pointer;font-weight:600;color:var(--muted);font-
 .mergeline{font-size:12px;color:var(--muted);margin-top:8px;padding:7px 9px;border-radius:8px;background:var(--panel2)}
 /* feedback questionnaire */
 body:not(.m2on) .m2f{display:none!important}
+body:not(.decks) .deckf{display:none!important}
 .m2bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border-color:var(--accent)}
 .m2bar>b{font-family:var(--display);font-size:18px;font-weight:600}
 .m2bar .badge{font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:var(--info-bg);color:var(--link)}
@@ -352,6 +353,7 @@ body:not(.hubon) .hubf{display:none!important}
         <label class="m2f">Rate per kg · <span class="m2cur">USD</span><input id="sRate" type="number" min="0" step="0.01" placeholder="2.40" inputmode="decimal"></label>
         <label class="m2f">Priority<select id="sPrio"><option value="">Normal</option><option value="contract">Contract</option><option value="mail">Mail</option><option value="standby">Standby</option></select></label>
         <label class="span2">Load on<select id="sPin"></select></label>
+        <label class="deckf" title="On a freighter with a main and a lower deck: Auto lets AdeyIQ choose; Main deck or Lower deck builds this shipment only on that deck">Deck<select id="sDeck"><option value="">Auto</option><option value="main">Main deck</option><option value="lower">Lower deck</option></select></label>
         <div class="span2" style="display:flex;justify-content:space-between;align-items:flex-end;gap:8px"><button class="btn link" id="moreBtn" type="button" aria-expanded="false">+ More</button><span style="display:flex;gap:6px"><button class="btn" id="editCancel" type="button" hidden>Cancel</button><button class="btn pri" type="submit" id="fSubmit">Add</button></span></div>
         <span class="err full" id="sErr" role="alert"></span>
       </form>
@@ -567,6 +569,8 @@ const longPiece=s=>!fitsBase(s.l,s.w,318,244);
    automatically, engine or not; a smaller piece can be marked by hand. */
 const CL_MAX=960,clSize=s=>{const a=Math.min(s.l,s.w),b=Math.max(s.l,s.w);return a>0&&a<=300&&b<=CL_MAX&&s.h>0&&s.h<=305&&(a>244||b>606)},centreLoad=s=>!!(s.cl||clSize(s));
 const mainTypes=ac=>ac.mainTypes||['PMC6','PMC7'];
+/* deck choice on a freighter with a main and a lower deck: '' = auto (AdeyIQ picks), 'main' = main-deck ULDs only, 'lower' = lower-deck ULDs only */
+const deckOk=(t,s)=>!s.deck||(s.deck==='lower'?!ULD[t].main:!!ULD[t].main),twoDecks=ac=>!!(ac&&ac.g==='freighter'&&ac.low&&ac.main);
 const MP=ac=>(ac.main&&ac.main.pitch)||318;
 const PAYK='adeyiq-payload';
 function payOwn(){try{const o=JSON.parse(localStorage.getItem(PAYK)||'{}');return o&&typeof o==='object'?o:{}}catch(e){return{}}}
@@ -659,6 +663,7 @@ function headerField(txt){const t=htok(txt),j=' '+t.join(' ')+' ',any=ws=>ws.spl
   if(any('sub subrisk subsidiary secondary'))set('sub',8);
   if(any('exclusive excl')||/ own uld /.test(j))set('excl',7);
   if(any('ohg overhang'))set('ohg',7);
+  if(any('deck'))set('deck',8);
   if(any('centre center centreline centerline')||/ (centre|center) load /.test(j))set('cl',8);
   if(any('rate rates tariff price pricing yield usd eur etb kes aed'))set('rate',12);
   if(any('priority prio'))set('prio',8);
@@ -733,7 +738,7 @@ function guessCols(rows,start,m,used,blank){const smp=rows.slice(start,start+300
   if(!m.wt&&!m.wpp){const c=rest.filter(c=>!used.has(c.i)).sort((a,b)=>b.med-a.med)[0];if(c){m.wt={i:c.i,label:'',guessed:true};used.add(c.i);g.push('wt')}}
   take('nat',c=>c.blank&&c.txt>=0.6,c=>c.len);
   return g}
-const FNAME={awb:'AWB',pcs:'Pieces',wt:'Weight',wpp:'Weight per piece',dims:'Dimensions',l:'Length',w:'Width',h:'Height',nat:'Goods',shc:'SHC',dg:'DG class',un:'UN number',sub:'Sub risk',excl:'Exclusive',ohg:'Overhang',cl:'Centre load',ref:'Reference',rate:'Rate per kg',prio:'Priority',org:'Origin',dst:'Destination',inb:'Inbound flight',rdy:'Ready at hub',st:'Status',thr:'Through ULD'};
+const FNAME={awb:'AWB',pcs:'Pieces',wt:'Weight',wpp:'Weight per piece',dims:'Dimensions',l:'Length',w:'Width',h:'Height',nat:'Goods',shc:'SHC',dg:'DG class',un:'UN number',sub:'Sub risk',excl:'Exclusive',ohg:'Overhang',cl:'Centre load',deck:'Deck',ref:'Reference',rate:'Rate per kg',prio:'Priority',org:'Origin',dst:'Destination',inb:'Inbound flight',rdy:'Ready at hub',st:'Status',thr:'Through ULD'};
 const FERR={'enter the weight in kg':'no weight','enter length, width and height':'no dimensions'};
 function rowsToShips(rows){rows=(Array.isArray(rows)?rows:[]).map(r=>Array.isArray(r)?r.map(c=>c==null?'':String(c)):[]);
   const list=[],errs=[],notes=[],info={hdr:-1,cols:[],ignored:[],guessed:[],skip:{},title:0,split:0,rule:IMP_RULE};
@@ -772,13 +777,13 @@ function rowsToShips(rows){rows=(Array.isArray(rows)?rows:[]).map(r=>Array.isArr
     if(!lines&&m.l&&m.w&&m.h){const l=lenOf(r,'l'),w=lenOf(r,'w'),h=lenOf(r,'h');if(l||w||h)lines=[{p:null,l,w,h}]}
     if(!lines&&cell(r,'nat')){lines=parseDims(raw(r,'nat'),du,true);fromNat=!!lines}
     const o={at,awb,nat:cell(r,'nat'),pcs:parsePcs(cell(r,'pcs')),wt:parseWt(cell(r,'wt'),m.wt&&m.wt.wunit),wpp:parseWt(cell(r,'wpp'),m.wpp&&m.wpp.wunit),
-      shc:cell(r,'shc'),dg:cell(r,'dg'),sub:cell(r,'sub'),un:cell(r,'un'),excl:cell(r,'excl'),ohg:cell(r,'ohg'),cl:cell(r,'cl'),rate:cell(r,'rate'),prio:cell(r,'prio'),org:cell(r,'org'),dst:cell(r,'dst'),inb:cell(r,'inb'),rdy:cell(r,'rdy'),st:cell(r,'st'),thr:cell(r,'thr'),lines:(lines||[]).map(d=>({...d,at}))};
+      shc:cell(r,'shc'),dg:cell(r,'dg'),sub:cell(r,'sub'),un:cell(r,'un'),excl:cell(r,'excl'),ohg:cell(r,'ohg'),cl:cell(r,'cl'),deck:cell(r,'deck'),rate:cell(r,'rate'),prio:cell(r,'prio'),org:cell(r,'org'),dst:cell(r,'dst'),inb:cell(r,'inb'),rdy:cell(r,'rdy'),st:cell(r,'st'),thr:cell(r,'thr'),lines:(lines||[]).map(d=>({...d,at}))};
     if(fromNat)notes.push(`line ${at}: sizes read from the goods text`);
     if(m.awb&&!awb&&!o.nat&&prev&&(o.lines.length||o.pcs||o.wt)){
       if(!(o.wt>0)&&!(o.wpp>0)&&(prev.wt>0||prev.wpp>0)&&o.lines.length){if(o.lines.length===1&&o.lines[0].p==null&&o.pcs)o.lines[0].p=o.pcs;
         /* pieces on every row = pieces per row, not the AWB total */
         if(o.pcs!=null&&!prev.more&&prev.lines.length===1&&prev.lines[0].p==null&&prev.pcs)prev.lines[0].p=prev.pcs;prev.lines.push(...o.lines);prev.more=true;continue}
-      for(const k of ['awb','nat','shc','dg','sub','un','excl','ohg','cl','rate','prio','org','dst','inb','rdy','st','thr'])if(!o[k])o[k]=prev[k]}
+      for(const k of ['awb','nat','shc','dg','sub','un','excl','ohg','cl','deck','rate','prio','org','dst','inb','rdy','st','thr'])if(!o[k])o[k]=prev[k]}
     groups.push(o);prev=o}
   if(!groups.length&&!Object.keys(info.skip).length)errs.push('no cargo lines under the header: fill one line per AWB (weight and sizes are required)');
   /* groups -> shipments: piece count per size, weight shared by volume */
@@ -791,7 +796,7 @@ function rowsToShips(rows){rows=(Array.isArray(rows)?rows:[]).map(r=>Array.isArr
     if(L.length>1){info.split++;notes.push(`${g.awb||'line '+g.at}: ${L.length} sizes${g.wt>0?`, ${g.wt} kg shared by volume`:''}`)}
     const dgRaw=String(g.dg||'').trim();
     L.forEach((d,j)=>{let wt;if(g.wt>0){wt=j===L.length-1?Math.round(left*10)/10:Math.round((V?g.wt*vol[j]/V:g.wt/L.length)*10)/10;left-=wt}else wt=g.wpp>0?g.wpp*d.p:0;
-      const s=mk({awb:g.awb,pcs:d.p,l:d.l,w:d.w,h:d.h,wt,nat:g.nat,shc:g.shc,dg:dgRaw,sub:g.sub,un:g.un,excl:/^(y|yes|true|1|x)$/i.test(g.excl),ohg:num(g.ohg)||0,cl:/^(y|yes|true|1|x)$/i.test(g.cl),rate:num(g.rate)||0,prio:g.prio,org:g.org,dst:g.dst,inb:g.inb,rdy:whenOf(g.rdy),st:g.st,thr:/^(y|yes|true|1|x)$/i.test(g.thr)});
+      const s=mk({awb:g.awb,pcs:d.p,l:d.l,w:d.w,h:d.h,wt,nat:g.nat,shc:g.shc,dg:dgRaw,sub:g.sub,un:g.un,excl:/^(y|yes|true|1|x)$/i.test(g.excl),ohg:num(g.ohg)||0,cl:/^(y|yes|true|1|x)$/i.test(g.cl),deck:g.deck,rate:num(g.rate)||0,prio:g.prio,org:g.org,dst:g.dst,inb:g.inb,rdy:whenOf(g.rdy),st:g.st,thr:/^(y|yes|true|1|x)$/i.test(g.thr)});
       /* no DG class in the file = not dangerous goods */
       if(j===0&&!s.dg&&dgRaw&&!/^(no|n|none|nil|non[\s-]?dg|gen|general|-|0|na|n\/a)$/i.test(dgRaw))notes.push(`line ${g.at}: DG "${dgRaw}" has no class, loaded as non-DG, check it`);
       const e=validate(s,true);if(e){errs.push(`line ${d.at}: ${FERR[e]||e}`);skip(FERR[e]||'out of limits');return}
@@ -808,7 +813,7 @@ function parseCSV(t){t=String(t).replace(/^\uFEFF/,'');const head=t.split('\n').
 function mk(o){let dg=String(o.dg||'').trim().replace(/^class\s*/i,'').toUpperCase();if(/^1\.[1-6][A-L]?$/.test(dg))dg=dg==='1.4S'?'1.4S':'1';const known=DG.map(d=>d[0]);dg=known.includes(dg)?dg:'';
   const cap=(v,n)=>String(v==null?'':v).slice(0,n),code=v=>String(v==null?'':v).toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,5);
   const sub=dg?[...new Set((Array.isArray(o.sub)?o.sub:String(o.sub||'').split(/[,;/\s]+/)).map(v=>{v=String(v).trim().replace(/^class/i,'').toUpperCase();return/^1\.[1-6][A-L]?$/.test(v)&&v!=='1.4S'?'1':v}).filter(v=>v&&v!==dg&&known.includes(v)))].slice(0,4):[];
-  return{id:o.id||uid(),awb:cap(o.awb,40),pcs:Math.max(1,Math.round(o.pcs||1)),l:+o.l||0,w:+o.w||0,h:+o.h||0,wt:+o.wt||0,nat:cap(o.nat,200),shc:(Array.isArray(o.shc)?o.shc:String(o.shc||'').split(/[,\s;/]+/)).map(x=>cap(x,8).trim().toUpperCase()).filter(Boolean).slice(0,12),dg,sub,un:cap(o.un,12).toUpperCase().replace(/^(\d{4})$/,'UN$1'),excl:!!o.excl,ohg:Math.max(0,Math.min(100,+o.ohg||0)),pin:/^(PMC|AKE):\d+$/.test(o.pin||'')?o.pin:'',eng:!!o.eng,cl:!!o.cl,rate:Math.round(Math.max(0,Math.min(100000,Number(String(o.rate==null?'':o.rate).replace(',','.'))||0))*100)/100,prio:(p=>/^(mail|mal|post)/.test(p)?'mail':/^(contract|allot|alt|bsa|guarant|block)/.test(p)?'contract':/^(standby|stand-by|stand by|sby|stb)/.test(p)?'standby':'')(String(o.prio||'').trim().toLowerCase()),org:code(o.org),dst:code(o.dst),inb:cap(o.inb,12).trim().toUpperCase(),rdy:/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(o.rdy||'')?o.rdy:'',st:(v=>/^(book|bkd|expect|pend|plan|en ?route|in ?flight)/.test(v)?'booked':/^(arr|rcv|recei|rcs|rcf|on ?hand|at ?hub|ok)/.test(v)?'arrived':'')(String(o.st||'').trim().toLowerCase()),thr:!!o.thr,at:o.at||new Date().toISOString()}}
+  return{id:o.id||uid(),awb:cap(o.awb,40),pcs:Math.max(1,Math.round(o.pcs||1)),l:+o.l||0,w:+o.w||0,h:+o.h||0,wt:+o.wt||0,nat:cap(o.nat,200),shc:(Array.isArray(o.shc)?o.shc:String(o.shc||'').split(/[,\s;/]+/)).map(x=>cap(x,8).trim().toUpperCase()).filter(Boolean).slice(0,12),dg,sub,un:cap(o.un,12).toUpperCase().replace(/^(\d{4})$/,'UN$1'),excl:!!o.excl,ohg:Math.max(0,Math.min(100,+o.ohg||0)),pin:/^(PMC|AKE):\d+$/.test(o.pin||'')?o.pin:'',eng:!!o.eng,cl:!!o.cl,deck:(v=>/^(main|md|upper|m)$|^main/.test(v)?'main':/^(lower|low|ld|belly|l)$|^lower/.test(v)?'lower':'')(String(o.deck||'').trim().toLowerCase()),rate:Math.round(Math.max(0,Math.min(100000,Number(String(o.rate==null?'':o.rate).replace(',','.'))||0))*100)/100,prio:(p=>/^(mail|mal|post)/.test(p)?'mail':/^(contract|allot|alt|bsa|guarant|block)/.test(p)?'contract':/^(standby|stand-by|stand by|sby|stb)/.test(p)?'standby':'')(String(o.prio||'').trim().toLowerCase()),org:code(o.org),dst:code(o.dst),inb:cap(o.inb,12).trim().toUpperCase(),rdy:/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(o.rdy||'')?o.rdy:'',st:(v=>/^(book|bkd|expect|pend|plan|en ?route|in ?flight)/.test(v)?'booked':/^(arr|rcv|recei|rcs|rcf|on ?hand|at ?hub|ok)/.test(v)?'arrived':'')(String(o.st||'').trim().toLowerCase()),thr:!!o.thr,at:o.at||new Date().toISOString()}}
 /* Module 2 rate sheet: one line per rate with a Rate per kg column and any of AWB, SHC, Goods and Priority. A line matches a
    shipment when every filled match column fits (AWB exact, all SHC codes present, the goods words inside the goods text);
    the most specific line wins (AWB, then SHC, then goods); a line with no match columns is the default rate. */
@@ -994,6 +999,7 @@ function buildUlds(){const ships=cargoOf();
     if(g==='belly'&&(cat==='C'||(longPiece(s)&&!s.ohg)))return offload.push({s,why:longPiece(s)?`${Math.max(s.l,s.w)} cm long: a lower-deck PMC is 318×244 cm and the ${ac.name} has no 20 ft positions. Book a freighter (PGA 20 ft or connected pallets), or set an overhang %`:`${s.h} cm high: the ${ac.name} lower deck takes pallets up to 160 cm (163 cm contour). Book a freighter main-deck pallet (up to 300 cm)`});
     if(g==='narrow'){if(!fitsDoor(s,ac.doorWH))return offload.push({s,why:`${s.l}×${s.w}×${s.h} cm does not fit through the ${ac.door} cm cargo door of the ${ac.name}`});
       if(ac.akh&&s.h<=110&&fitsBase(s.l,s.w,150,150)&&!s.excl)place(s,['AKH']);else bulkLoads.push(s);return}
+    if(twoDecks(ac)&&s.deck==='lower'&&(centreLoad(s)||longPiece(s)||cat==='C'))return offload.push({s,why:`lower deck chosen, but ${s.l}×${s.w}×${s.h} cm is too big for the ${ac.name} lower deck (pallets 318×244 cm, up to 160 cm high): choose Main deck or Auto`});
     if(g==='freighter'&&centreLoad(s)){const big=Math.max(s.l,s.w)>318;if(big&&ac.noPGA)return offload.push({s,why:`centre load ${s.l}×${s.w}×${s.h} cm needs 20 ft pallet positions: the ${ac.name} has none. Book a wide-body freighter`});
       if(ac.main.single&&Math.min(s.l,s.w)>244)return offload.push({s,why:`${Math.min(s.l,s.w)} cm wide: the ${ac.name} main deck has one pallet across, no room for side overhang`});
       const t0=big?'PGA':(mainTypes(ac).find(x=>ULD[x].h>=s.h)||mainTypes(ac)[mainTypes(ac).length-1]),rows=Math.max(big?2:1,Math.ceil(Math.max(s.l,s.w)/MP(ac)));
@@ -1002,7 +1008,8 @@ function buildUlds(){const ships=cargoOf();
     let types;if(g==='belly')types=cat==='A'?['AKE','PMCL']:['PMCL'];
     /* freighters are built on pallets only (lower-deck PMC and main-deck PMC); AKE containers are for passenger aircraft */
     else{const MT=mainTypes(ac).filter(t=>ULD[t].h>=s.h),low=ac.low&&(cat==='A'||cat==='B')?['PMCL']:[];types=[...low,...MT];
-      if(!types.length)return offload.push({s,why:`${s.h} cm high: above the ${Math.max(...mainTypes(ac).map(t=>ULD[t].H))} cm main-deck contour of the ${ac.name}`})}
+      if(!types.length)return offload.push({s,why:`${s.h} cm high: above the ${Math.max(...mainTypes(ac).map(t=>ULD[t].H))} cm main-deck contour of the ${ac.name}`});
+      if(twoDecks(ac)&&s.deck){types=types.filter(t=>deckOk(t,s));if(!types.length)return offload.push({s,why:`${s.deck==='lower'?'lower':'main'} deck chosen, but no ${s.deck==='lower'?'lower':'main'}-deck ULD of the ${ac.name} takes ${s.l}×${s.w}×${s.h} cm: choose Auto`})}}
     if(s.excl||s.ohg>0){const ok=types.filter(t=>!(ULD[t].half&&s.ohg>0)),fit=ok.find(t=>packFast(t,[{s,p:s.pcs}],s.ohg).notShown===0);
       if(!fit)return offload.push({s,why:`${s.l}×${s.w}×${s.h} cm does not fit inside the ${ac.name} ULD contours${g==='freighter'?' (needs a centreline main-deck position)':''}`});const u=newUld(fit);u.excl=true;u.ohg=s.ohg;add(u,s,s.pcs);return}
     place(s,types)});
@@ -1015,7 +1022,7 @@ function buildUlds(){const ships=cargoOf();
       if(src.m3>targets.reduce((a,t)=>a+Math.max(0,t.cap-t.m3),0)+1e-9||src.kg>targets.reduce((a,t)=>a+Math.max(0,t.max-t.kg),0)+1e-9)continue;
       const snap=targets.map(t=>({t,items:t.items.map(i=>({s:i.s,p:i.p})),kg:t.kg,m3:t.m3,flags:new Set(t.flags)}));let ok=true;
       for(const it of src.items){let left=it.p;
-        for(const t of targets.sort((a,b)=>(b.cap-b.m3)-(a.cap-a.m3))){if(left<=0)break;if(t.h<it.s.h||!t.items.every(i=>i.s===it.s||!conflict(i.s,it.s)))continue;const k=fitCount(t,it.s,left);if(k>0){add(t,it.s,k);left-=k}}
+        for(const t of targets.sort((a,b)=>(b.cap-b.m3)-(a.cap-a.m3))){if(left<=0)break;if(t.h<it.s.h||!deckOk(t.type,it.s)||!t.items.every(i=>i.s===it.s||!conflict(i.s,it.s)))continue;const k=fitCount(t,it.s,left);if(k>0){add(t,it.s,k);left-=k}}
         if(left>0){ok=false;break}}
       if(ok){ulds.splice(ulds.indexOf(src),1);merged.push(src.id);changed=true}
       else snap.forEach(x=>{x.t.items=x.items;x.t.kg=x.kg;x.t.m3=x.m3;x.t.flags=x.flags})}
@@ -1027,7 +1034,7 @@ function buildUlds(){const ships=cargoOf();
   exact=true;
   for(const op of hand(ac.id).max){const t=ulds.find(u=>uSig(u)===op.t);if(!t||t.excl||t.type==='PGA')continue;const from=new Set(op.from||[]),k0=t.kg;
     const src=ulds.filter(u=>u!==t&&!u.excl&&!u.manual&&u.type!=='PGA').sort((a,b)=>(from.has(uSig(b))-from.has(uSig(a)))||a.m3-b.m3);
-    for(const s of src)for(const it of [...s.items]){if(t.h<it.s.h||!t.items.every(i=>i.s===it.s||!conflict(i.s,it.s)))continue;const k=fitCount(t,it.s,it.p);if(k>0){add(t,it.s,k);sub(s,it.s,k)}}
+    for(const s of src)for(const it of [...s.items]){if(t.h<it.s.h||!deckOk(t.type,it.s)||!t.items.every(i=>i.s===it.s||!conflict(i.s,it.s)))continue;const k=fitCount(t,it.s,it.p);if(k>0){add(t,it.s,k);sub(s,it.s,k)}}
     t.maxed=(t.maxed||0)+t.kg-k0;src.filter(s=>!s.items.length).forEach(s=>{ulds.splice(ulds.indexOf(s),1);merged.push(s.id)})}
   exact=false;
   ships.forEach((a,i)=>ships.slice(i+1).forEach(b=>{const c=conflict(a,b);if(c)apart.push({a,b,c})}));
@@ -1078,7 +1085,7 @@ function planCore(b,ord,bind){
     const room=pay-onBoard()+1e-6;let payDrop=[];
     if(un.w>room){const keep=un.ulds.length>1?un.ulds.filter(u=>u.kg<=room).slice(0,1):[];payDrop=un.ulds.filter(u=>!keep.includes(u)).map(u=>({s:u.items[0].s,why:payWhy(u),uld:u,pay:true}));
       if(!keep.length){noPos.push(...payDrop);continue}un.ulds=keep;un.w=keep[0].kg}
-    const tiers=un.kind==='main'?[mainC]:un.kind==='ake'?[lowC]:[lowC,mainC],L=c=>c.key==='main'&&un.kind==='pal'?MP(ac):un.kind==='pal'&&lower&&lower[c.key]&&lower[c.key].pal?c.len/lower[c.key].pal:un.len;let ok=false;
+    const tiers=un.kind==='main'?[mainC]:un.kind==='ake'||un.ulds.some(u=>u.items.some(i=>i.s.deck==='lower'))?[lowC]:[lowC,mainC],L=c=>c.key==='main'&&un.kind==='pal'?MP(ac):un.kind==='pal'&&lower&&lower[c.key]&&lower[c.key].pal?c.len/lower[c.key].pal:un.len;let ok=false;
     for(const tier of tiers){if(ok)break;
       const cands=tier.map(c=>({c,arm:posArm(c,c.used,L(c))})).sort((x,y)=>Math.abs(mom+un.w*x.arm)-Math.abs(mom+un.w*y.arm)).map(x=>x.c);
       for(const c of cands){if(c.key==='main'){const len=L(c),pitch=MP(ac),rows=Math.round(c.len/pitch),need=Math.round(len/pitch);c.occ=c.occ||new Array(rows).fill(null);
@@ -1269,11 +1276,11 @@ function m2Draw(){const el=$('m2Sum');if(!el)return;const fe=$('m2Free');if(fe)f
   el.innerHTML=m.rated?`${m.pr?`Revenue on this ${M2.leg==='in'?'first leg (to the hub)':'onward leg (from the hub)'}, prorated by distance`:'Revenue planned to fly'} <b>${money(m.fRev)}</b>${m.fSur>0.5?` (freight ${money(m.fFr)} + surcharges ${money(m.fSur)})`:''}${m.left>0.5?` · left behind <b>${money(m.left)}</b>`:''}${m.below?` · <b>${m.below}</b> shipment${m.below>1?'s':''} below the ${esc(M2.cur)} ${fmt(M2.floor,2)} floor`:''} · yield <b>${esc(M2.cur)} ${fmt(m.fChg?m.fRev/m.fChg:0,2)}</b> per chargeable kg${M2.cost>0?` · leg cost ${money(m.cost)} · contribution <b>${money(m.fRev-m.cost)}</b>`:''}${m.unk?` · ${m.unk} through shipment${m.unk>1?'s':''} without a distance count 100%: type it under Proration`:''} · ${m.rated} of ${m.n} shipments have a rate${m.rated<m.n?' (the others count as 0)':''}.${m2Cmp()?`<br><span id="m2Cmp">${m2Cmp()}</span>`:''}`
     :'No rates yet: add a rate per chargeable kg to your shipments to see the revenue.'}
 function render(){
-  const ac=acNow();$("specAc").textContent=ac.id;
+  const ac=acNow();$("specAc").textContent=ac.id;document.body.classList.toggle('decks',twoDecks(ac));
   m2Draw();hubDraw();
   const cg=cargoOf();$('cargoN').textContent=cg.length?`${cg.length} · ${fmt(cg.reduce((s,x)=>s+x.wt,0))} kg`:'';
   $('cargo').innerHTML=cg.length?cg.map(s=>{const c=category(s),u=uldOf(s),off=build&&build.offload.find(o=>o.uld?o.uld.items.some(i=>i.s===s):o.s===s);
-    return `<div class="ship" title="${esc(CATTXT[c])}${off?' · not loaded: '+esc(off.why):''}"><span class="dot" style="background:${colorOf(s.awb)}"></span><div style="min-width:0"><div class="t">${esc(s.nat||'Cargo')} ${off?'<span class="chip dg">not loaded</span>':''}${M2.on&&belowFloor(s)?'<span class="chip flo">below floor</span>':''}</div><div class="m">${esc(s.awb)} · ${s.pcs}× ${s.l}×${s.w}×${s.h}${s.dg?` · <span style="color:var(--bad)">DG ${esc(s.dg)}</span>`:''}${M2.on?(s.rate?` · ${esc(M2.cur)} ${fmt(s.rate,2)}/kg × ${fmt(chgOf(s,R('rDiv')))} kg = <b>${money(revOf(s,R('rDiv')))}</b>${surOf(s,R('rDiv'))>0.005||frOf(s,R('rDiv'))>chgOf(s,R('rDiv'))*s.rate+0.005?' incl. charges':''}${prOf(s)<0.9999?` · this leg ${Math.round(prOf(s)*100)}% = <b>${money(revOf(s,R('rDiv'))*prOf(s))}</b>`:''}`:' · no rate'):''}${M2.on&&s.prio?` · ${PRION[s.prio]}`:''}${hubTag(s)}</div>${off?`<div class="m" style="color:var(--bad);font-family:var(--body);white-space:normal">Not loaded: ${esc(off.why)}</div>`:''}</div>
+    return `<div class="ship" title="${esc(CATTXT[c])}${off?' · not loaded: '+esc(off.why):''}"><span class="dot" style="background:${colorOf(s.awb)}"></span><div style="min-width:0"><div class="t">${esc(s.nat||'Cargo')} ${off?'<span class="chip dg">not loaded</span>':''}${M2.on&&belowFloor(s)?'<span class="chip flo">below floor</span>':''}</div><div class="m">${esc(s.awb)} · ${s.pcs}× ${s.l}×${s.w}×${s.h}${s.dg?` · <span style="color:var(--bad)">DG ${esc(s.dg)}</span>`:''}${M2.on?(s.rate?` · ${esc(M2.cur)} ${fmt(s.rate,2)}/kg × ${fmt(chgOf(s,R('rDiv')))} kg = <b>${money(revOf(s,R('rDiv')))}</b>${surOf(s,R('rDiv'))>0.005||frOf(s,R('rDiv'))>chgOf(s,R('rDiv'))*s.rate+0.005?' incl. charges':''}${prOf(s)<0.9999?` · this leg ${Math.round(prOf(s)*100)}% = <b>${money(revOf(s,R('rDiv'))*prOf(s))}</b>`:''}`:' · no rate'):''}${M2.on&&s.prio?` · ${PRION[s.prio]}`:''}${s.deck&&twoDecks(acNow())?` · ${s.deck==='main'?'main deck':'lower deck'}`:''}${hubTag(s)}</div>${off?`<div class="m" style="color:var(--bad);font-family:var(--body);white-space:normal">Not loaded: ${esc(off.why)}</div>`:''}</div>
     <select data-pin="${s.id}" aria-label="Load ${esc(s.awb)} on">${pinOptions(s.pin)}</select>
     <div class="kg">${fmt(s.wt)} kg<br><span class="note">${u?u.id:(build&&build.bulk&&build.bulk.some(h=>h.items.some(x=>x===s||x._of===s))?'Bulk':'—')}</span></div><button class="x" type="button" data-edit="${s.id}" aria-label="Edit ${esc(s.awb)}" title="Edit">✎</button><button class="x" type="button" data-del="${s.id}" aria-label="Remove ${esc(s.awb)}">×</button></div>`}).join(''):'<div class="empty" style="padding:16px">No cargo yet.</div>';
   document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{if(b.dataset.del===editId)endEdit();delShip(b.dataset.del)});
@@ -1841,7 +1848,7 @@ $('listToggle').onclick=()=>panel('listPanel',$('listPanel').hidden);
 $('engToggle').onclick=()=>panel('engPanel',$('engPanel').hidden);
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>panel(b.dataset.close,false));
 $('moreBtn').onclick=()=>{const m=$('more'),o=m.hidden;m.hidden=!o;$('moreBtn').setAttribute('aria-expanded',String(o));$('moreBtn').textContent=o?'− Less':'+ More'};
-$('f').addEventListener('submit',e=>{e.preventDefault();const s=mk({awb:$('sAwb').value.trim(),pcs:+$('sPcs').value,l:+$('sL').value,w:+$('sW').value,h:+$('sH').value,wt:wtFromForm(),nat:$('sNat').value.trim(),shc:$('sShc').value,dg:$('sDg').value,sub:$('sSub').value,un:$('sUn').value.trim(),excl:$('sExcl').checked,ohg:+$('sOhg').value,pin:$('sPin').value,cl:$('sCl').checked,rate:$('sRate').value,prio:$('sPrio').value,org:$('sOrg').value,dst:$('sDst').value,inb:$('sInb').value,rdy:$('sRdy').value,st:$('sSt').value,thr:$('sThr').checked});
+$('f').addEventListener('submit',e=>{e.preventDefault();const s=mk({awb:$('sAwb').value.trim(),pcs:+$('sPcs').value,l:+$('sL').value,w:+$('sW').value,h:+$('sH').value,wt:wtFromForm(),nat:$('sNat').value.trim(),shc:$('sShc').value,dg:$('sDg').value,sub:$('sSub').value,un:$('sUn').value.trim(),excl:$('sExcl').checked,ohg:+$('sOhg').value,pin:$('sPin').value,cl:$('sCl').checked,deck:$('sDeck').value,rate:$('sRate').value,prio:$('sPrio').value,org:$('sOrg').value,dst:$('sDst').value,inb:$('sInb').value,rdy:$('sRdy').value,st:$('sSt').value,thr:$('sThr').checked});
   const er=validate(s);if(er){$('sErr').textContent=er.charAt(0).toUpperCase()+er.slice(1);return}$('sErr').textContent='';
   if(editId){const old=ships.find(x=>x.id===editId);if(old){if(!s.awb)s.awb=/^No AWB \d+$/.test(old.awb)?old.awb:nextNoAwb();const{id:_i,at:_a,...patch}=s;updateShip(old.id,patch);report('Shipments!A1',[shipRow(old,'edited')]);toast(`${s.awb} updated`)}endEdit();panel('addPanel',false);return}
   if(!s.awb)s.awb=nextNoAwb();const pin=$('sPin').value;addShips([s]);$('f').reset();$('sPcs').value=1;$('sOhg').value=0;$('sPin').innerHTML=pinOptions(pin);wtHint();$('sAwb').focus();toast(`${s.awb} added${pin?' · placed by hand':''}`)});
@@ -1856,7 +1863,7 @@ function startEdit(id){const s=ships.find(x=>x.id===id);if(!s)return;editId=id;p
   $('addTitle').textContent='Edit cargo · '+s.awb;$('fSubmit').textContent='Save changes';$('editCancel').hidden=false;$('sErr').textContent='';
   $('sAwb').value=/^No AWB \d+$/.test(s.awb)?'':s.awb;$('sNat').value=s.nat;$('sPcs').value=s.pcs;$('sWtMode').value='t';$('sWt').value=s.wt;
   $('sL').value=s.l;$('sW').value=s.w;$('sH').value=s.h;$('sDg').value=s.dg;$('sSub').value=(s.sub||[]).join(', ');$('sUn').value=s.un;$('sShc').value=s.shc.join(', ');$('sOhg').value=s.ohg;$('sExcl').checked=s.excl;$('sCl').checked=!!s.cl;
-  $('sPin').innerHTML=pinOptions(s.pin);$('sPin').value=s.pin;$('sRate').value=s.rate||'';$('sPrio').value=s.prio||'';$('sOrg').value=s.org||'';$('sDst').value=s.dst||'';$('sInb').value=s.inb||'';$('sRdy').value=s.rdy||'';$('sSt').value=s.st||'';$('sThr').checked=!!s.thr;
+  $('sPin').innerHTML=pinOptions(s.pin);$('sPin').value=s.pin;$('sDeck').value=s.deck||'';$('sRate').value=s.rate||'';$('sPrio').value=s.prio||'';$('sOrg').value=s.org||'';$('sDst').value=s.dst||'';$('sInb').value=s.inb||'';$('sRdy').value=s.rdy||'';$('sSt').value=s.st||'';$('sThr').checked=!!s.thr;
   if(s.shc.length||s.ohg||s.excl||s.cl){$('more').hidden=false;$('moreBtn').setAttribute('aria-expanded','true');$('moreBtn').textContent='− Less'}
   wtHint();setTimeout(()=>{$('sNat').focus();$('addPanel').scrollIntoView({block:'nearest',behavior:RM?'auto':'smooth'})},80)}
 function endEdit(){editId=null;$('addTitle').textContent='Add cargo';$('fSubmit').textContent='Add';$('editCancel').hidden=true;$('f').reset();$('sPcs').value=1;$('sOhg').value=0;$('sWtMode').value='t';wtHint()}

@@ -757,3 +757,18 @@ test("recommendation: only aircraft that can carry every piece; out-of-gauge car
   const huge = { id: "r2", awb: "000-63766291", nat: "Huge", pcs: 1, wt: 5000, l: 1200, w: 400, h: 350 };
   assert.equal(recommend([huge]).best, null, "nothing carries an out-of-gauge piece");
 });
+
+// ---------- deck choice on freighters with a main and a lower deck ----------
+test("deck choice: Main deck and Lower deck build and load only on that deck; Auto stays free", () => {
+  const box = (id, deck, n = 20) => ({ id, awb: "000-7000" + id, nat: "Boxes " + id, pcs: n, wt: n * 40, l: 80, w: 60, h: 50, deck });
+  const { b } = planRun("B777F", [box("1001", "main"), box("1002", "lower"), box("1003", "")]);
+  const uOf = (id) => b.ulds.filter((u) => u.items.some((i) => i.s.id === id));
+  assert.ok(uOf("1001").every((u) => ULD[u.type].main && u.blk && u.blk.c === "main"), "main deck: main-deck pallets on the main deck");
+  assert.ok(uOf("1002").every((u) => u.type === "PMCL" && u.blk && u.blk.c !== "main"), "lower deck: lower-deck pallets in the holds");
+  assert.ok(uOf("1001").every((u) => u.items.every((i) => i.s.deck !== "lower")) && uOf("1002").every((u) => u.items.every((i) => i.s.deck !== "main")), "no ULD mixes main-only and lower-only cargo");
+  const tall = { id: "t1", awb: "000-70009999", nat: "Tall crate", pcs: 1, wt: 900, l: 120, w: 100, h: 200, deck: "lower" };
+  const t = planRun("B777F", [tall]).b;
+  assert.ok(t.offload.some((o) => /lower deck chosen/.test(o.why)), "too tall for the lower deck: offloaded with the reason");
+  const pax = planRun("B787-9", [box("1004", "main")]).b;
+  assert.equal(pax.offload.length, 0, "the choice is ignored on aircraft without both decks");
+});

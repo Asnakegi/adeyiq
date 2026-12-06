@@ -29,7 +29,7 @@
   /* ---------- tools: key, group, name, text, CSS selector, where it lives (step 1/2, more = More tools, rules) ---------- */
   var TOOLS = [
     ["aircraft", "Step 1 · Build ULDs", "Aircraft list", "Choose the aircraft for the flight. The build is done again when you change it.", "#acSel", ""],
-    ["add", "Step 1 · Build ULDs", "Add Cargo", "Type one shipment: pieces, weight and size per piece are needed. The AWB number is optional. “+ More” opens handling codes, overhang and own ULD.", "#addToggle", "1"],
+    ["add", "Step 1 · Build ULDs", "Add Cargo", "Type one shipment: pieces, weight and size per piece are needed. The AWB number is optional. “+ More” opens handling codes, overhang, own ULD and centre load. On a freighter with a main and a lower deck, Deck chooses where the shipment is built: Auto (AdeyIQ chooses), Main deck or Lower deck.", "#addToggle", "1"],
     ["import", "Step 1 · Build ULDs", "Import Manifest / CSV", "Read an Excel (.xlsx, .xls) or CSV file, up to 10 MB. AdeyIQ looks for pieces, weight and sizes even when column names differ, then shows what it used and what it skipped.", "#upBtn", "1"],
     ["template", "Step 1 · Build ULDs", "Cargo template", "An Excel or CSV file to fill in and import. Required columns are marked with *.", "#tplBtn", "1 more"],
     ["sample", "Step 1 · Build ULDs", "Try sample cargo", "Adds example shipments so you can look around safely.", "#sampleBtn", "1"],
@@ -124,6 +124,7 @@
     [A, "Converted freighter", "bcf", "A passenger aircraft changed into a freighter, for example the 737-800BCF."],
     [A, "Lower deck", "belly", "The space under the main floor, also called the belly."],
     [A, "Main deck", "", "The upper floor. On a freighter it carries tall pallets."],
+    [A, "Deck choice", "main deck lower deck md ld", "On a freighter with both decks, each shipment can be set to Auto, Main deck or Lower deck (Add Cargo, or a Deck column with Main/MD or Lower/LD). The shipment is then built and loaded only on that deck; pieces too big for the lower deck are not loaded and say why."],
     [A, "Hold", "forward aft bulk compartment", "A cargo compartment of the lower deck: forward, aft or bulk."],
     [A, "Position", "row slot", "A marked place in the aircraft for one ULD."],
     [A, "Centreline position", "centerline", "A main-deck place in the middle of the aircraft, for wide or tall cargo."],
