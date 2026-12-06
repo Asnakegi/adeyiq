@@ -715,3 +715,27 @@ test("proration: the flight's leg gets its share of the distance; cargo that doe
   const u = pro.legShare({ org: "ZZZ", dst: "NBO" }, "ADD", "out", {});
   assert.ok(u.share === 1 && u.unknown, "unknown distance: 100% and flagged");
 });
+
+// ---------- centre load: engines on the main-deck centreline take both sides of every row they cover ----------
+test("centre load: a 500×300 cm engine on the 777F takes 2 full rows (4 PMC positions); nothing shares them", () => {
+  const eng = { id: "e1", awb: "000-50000011", nat: "Engine in stand", pcs: 1, wt: 6000, l: 500, w: 300, h: 250, eng: true };
+  const { b } = planRun("B777F", [eng, ...lowCharter(21, 80)]);
+  const e = b.ulds.find((u) => u.items.some((i) => i.s.awb === "000-50000011"));
+  assert.ok(e && e.cl && e.rows === 2 && e.type === "PGA" && e.items.length === 1, "own 20 ft pallet, centre load over 2 rows");
+  assert.ok(e.pos && e.pos.endsWith("P"), `on the centreline (${e.pos})`);
+  const r0 = e.pos.charCodeAt(0), mine = [r0, r0 + 1];
+  const others = b.ulds.filter((u) => u !== e && u.blk && u.blk.c === "main" && u.pos && mine.includes(u.pos.charCodeAt(0)));
+  assert.equal(others.length, 0, "no other pallet in the engine's rows");
+  assert.ok(e.flags.has("Centre load"));
+});
+test("centre load: a 700 cm engine overhangs into a third row; a narrow one marked by hand also takes the full row", () => {
+  const long = { id: "e2", awb: "000-50000022", nat: "Long engine", pcs: 1, wt: 7000, l: 700, w: 280, h: 260, eng: true };
+  const { b } = planRun("B777F", [long]);
+  const e = b.ulds[0];
+  assert.ok(e.cl && e.rows === 3 && e.pos && e.pos.endsWith("P"), `3 rows on the centreline (${e.pos})`);
+  const hand = { id: "e3", awb: "000-50000033", nat: "Generator", pcs: 1, wt: 3000, l: 300, w: 220, h: 200, cl: true };
+  const h = planRun("B777F", [hand]).b.ulds[0];
+  assert.ok(h.cl && h.rows === 1 && h.pos && h.pos.endsWith("P"), `1 row, both sides (${h.pos})`);
+  const pax = planRun("B787-9", [long]).b;
+  assert.ok(pax.offload.some((o) => o.s.awb === "000-50000022"), "no main deck on a passenger aircraft: offloaded with a reason");
+});
