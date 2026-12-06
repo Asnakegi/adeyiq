@@ -285,6 +285,14 @@ console.log("\nCentre load: engines on several main-deck pallet positions");
   check(note.includes("Centre load") && note.includes("takes both sides of 2 rows (4 PMC positions)"), "the engine's ULD says it takes both sides of 2 rows, 4 PMC positions");
   await js("document.getElementById('addPanel').hidden&&document.getElementById('addToggle').click()");
   check(await js("!!document.getElementById('sCl')"), "Add Cargo has a Centre load option");
+  // three wide engine stands, not marked as engines or centre load: all load on the 777F, and only freighters are recommended
+  await js("localStorage.removeItem('adeyiq-ships')"); await go("/build");
+  await js("(async()=>{const s=document.getElementById('acSel');s.value='B777F';s.dispatchEvent(new Event('change',{bubbles:true}));await new Promise(r=>setTimeout(r,400))})()");
+  const st = "AWB,Goods,Pieces,Weight kg,L,W,H\n000-63766290,ENGINE STAND,2,9000,433,255,155\n,ENGINE STAND,1,4500,433,255,155\n";
+  await js("(async()=>{const dt=new DataTransfer();dt.items.add(new File([" + JSON.stringify(st) + "],'stands.csv'));const f=document.getElementById('file');f.files=dt.files;f.dispatchEvent(new Event('change'));await new Promise(r=>setTimeout(r,1500))})()");
+  const rec = await js("document.getElementById('rec').innerText");
+  check(/^3 ULDs built/.test(await js("document.getElementById('st1s').textContent")) && !(await js("document.getElementById('flagBtn').hidden===false")), "433×255×155 cm stands load as centre loads on the 777F, none out of gauge: " + (await js("document.getElementById('st1s').textContent")));
+  check(!/787|A350|A330|737-800 |A320/.test(rec.split("On the")[0]) && /Boeing 7[46]7|777/.test(rec), "only a freighter that can take them is recommended: " + rec.slice(0, 120).replace(/\s+/g, " "));
   await js("localStorage.removeItem('adeyiq-ships')");
 }
 

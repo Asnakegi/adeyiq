@@ -739,3 +739,21 @@ test("centre load: a 700 cm engine overhangs into a third row; a narrow one mark
   const pax = planRun("B787-9", [long]).b;
   assert.ok(pax.offload.some((o) => o.s.awb === "000-50000022"), "no main deck on a passenger aircraft: offloaded with a reason");
 });
+
+// ---------- centre load for any wide or long machinery, and an honest recommendation ----------
+test("centre load: a 433×255×155 cm engine stand (not marked as an engine) loads on the 777F, 4 positions each", () => {
+  const st = (i) => ({ id: "m" + i, awb: "000-6376629" + i, nat: "ENGINE STAND", pcs: 1, wt: 4500, l: 433, w: 255, h: 155 });
+  const { b } = planRun("B777F", [st(0), st(1), st(2)]);
+  assert.equal(b.offload.length, 0, "nothing is left out of gauge");
+  assert.equal(b.ulds.length, 3); assert.ok(b.ulds.every((u) => u.cl && u.rows === 2 && u.pos && u.pos.endsWith("P")), b.ulds.map((u) => u.pos).join(" "));
+  const rows = b.ulds.flatMap((u) => [u.pos.charCodeAt(0), u.pos.charCodeAt(0) + 1]);
+  assert.equal(new Set(rows).size, 6, "three stands take six different rows");
+});
+test("recommendation: only aircraft that can carry every piece; out-of-gauge cargo is never 'carried' by a passenger aircraft", () => {
+  const st = { id: "r1", awb: "000-63766290", nat: "ENGINE STAND", pcs: 3, wt: 13500, l: 433, w: 255, h: 155 };
+  const r = recommend([st]);
+  assert.ok(r.best && r.best.ac.g === "freighter" && !r.best.ac.main.single, `a freighter with pallets two abreast (${r.best && r.best.ac.id})`);
+  assert.ok(r.all.filter((x) => x.ac.g !== "freighter").every((x) => !x.all), "no passenger aircraft is offered");
+  const huge = { id: "r2", awb: "000-63766291", nat: "Huge", pcs: 1, wt: 5000, l: 1200, w: 400, h: 350 };
+  assert.equal(recommend([huge]).best, null, "nothing carries an out-of-gauge piece");
+});
