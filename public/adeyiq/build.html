@@ -553,8 +553,9 @@ const R=k=>Number($(k).value)||0;
 /* ---------- cargo rules ---------- */
 function fitsBase(l,w,bl,bw){return (l<=bl&&w<=bw)||(l<=bw&&w<=bl)}
 function category(s){const{l,w,h}=s;if(!l||!w||!h)return'X';
-  /* an engine in its stand may overhang the pallet sides on a main-deck centreline position */
-  if((s.eng||s.cl)&&Math.min(l,w)<=300&&Math.max(l,w)<=CL_MAX&&h<=305&&(Math.min(l,w)>244||Math.max(l,w)>606))return'C';
+  /* too wide or too long for a 20 ft pallet, but within the centre-load limits: an engine, machine or other piece on the
+     main-deck centreline of a freighter, overhanging into the side and next positions */
+  if(clSize(s))return'C';
   if(h<=155&&fitsBase(l,w,150,150))return'A';
   if(h<=160&&(fitsBase(l,w,318,244)||s.ohg>0))return'B';
   if(h<=300&&(fitsBase(l,w,606,244)||s.ohg>0))return'C';return'X'}
@@ -562,8 +563,9 @@ const CATTXT={A:'Container',B:'Lower-deck pallet',C:'Freighter main deck',X:'Out
 const longPiece=s=>!fitsBase(s.l,s.w,318,244);
 /* centre load: a heavy piece (engine in its stand, or marked by hand) on the main-deck centreline. It overhangs the pallet
    into the side and next positions, so it takes both sides of every row it covers: a 20 ft engine takes 2 rows = 4 PMC positions.
-   Engines wider than a pallet (244 cm) are centre-loaded automatically. CL_MAX: longest centre-loaded piece (3 rows). */
-const CL_MAX=960,centreLoad=s=>!!(s.cl||(s.eng&&(Math.min(s.l,s.w)>244||Math.max(s.l,s.w)>606)));
+   Any piece wider than a pallet (244 cm, up to 300) or longer than a 20 ft pallet (606 cm, up to CL_MAX = 3 rows) is centre-loaded
+   automatically, engine or not; a smaller piece can be marked by hand. */
+const CL_MAX=960,clSize=s=>{const a=Math.min(s.l,s.w),b=Math.max(s.l,s.w);return a>0&&a<=300&&b<=CL_MAX&&s.h>0&&s.h<=305&&(a>244||b>606)},centreLoad=s=>!!(s.cl||clSize(s));
 const mainTypes=ac=>ac.mainTypes||['PMC6','PMC7'];
 const MP=ac=>(ac.main&&ac.main.pitch)||318;
 const PAYK='adeyiq-payload';
@@ -579,7 +581,8 @@ function hand(id){const h=handAll()[id]||{};return{off:h.off||[],on:h.on||[],max
 function setHand(id,h){try{const o=handAll();if(h.off.length||h.on.length||h.max.length)o[id]=h;else delete o[id];localStorage.setItem(HANDK,JSON.stringify(o))}catch(e){}}
 /* aircraft recommendation for the cargo on the list: which aircraft can carry every piece (size, height, length, CAO),
    and how many flights its max payload and usable ULD volume need. Fewest flights first, then the smallest such aircraft. */
-function canCarry(ac,s){const c=category(s);if(c==='X')return true;
+function canCarry(ac,s){const c=category(s);if(c==='X')return false;
+  if(centreLoad(s))return ac.g==='freighter'&&!!ac.main&&!ac.main.single&&(Math.max(s.l,s.w)<=318||!ac.noPGA)&&!(ac.g!=='freighter'&&isCAO(s));
   if(ac.g!=='freighter'&&isCAO(s))return false;
   if(ac.g==='narrow')return fitsDoor(s,ac.doorWH);
   if(ac.g==='belly')return c!=='C'&&(!longPiece(s)||s.ohg>0);
@@ -962,7 +965,7 @@ function buildUlds(){const ships=cargoOf();
   const manualWarn=[],autoFallback=new Set();const groups={};
   ships.filter(s=>s.pin).forEach(s=>{(groups[s.pin]=groups[s.pin]||[]).push(s)});
   Object.keys(groups).sort().forEach(pin=>{const[kind,num]=pin.split(':'),list=groups[pin].filter(s=>{
-      if(category(s)==='X'){offload.push({s,why:`${s.l}×${s.w}×${s.h} cm is out of gauge: larger than any ULD (max base 606×244 cm on a 20 ft pallet, max 300 cm high on a freighter main deck)`});return false}
+      if(category(s)==='X'){offload.push({s,why:`${s.l}×${s.w}×${s.h} cm is out of gauge: larger than any ULD or centre load (20 ft pallet 606×244 cm; centre load up to 300 cm wide and 960 cm long on a freighter main deck; max 300 cm high)`});return false}
       if(pax&&isCAO(s)){offload.push({s,why:`Cargo Aircraft Only (${s.un||'CAO'}): IATA DGR does not allow it on a passenger aircraft. Book it on a freighter`});return false}return true});
     if(!list.length)return;
     let t;if(kind==='AKE')t=g==='narrow'?(ac.akh?'AKH':null):'AKE';
@@ -986,7 +989,7 @@ function buildUlds(){const ships=cargoOf();
   /* 2 · everything else is built automatically */
   ships.filter(s=>!s.pin||autoFallback.has(s)).sort((a,b)=>(b.excl-a.excl)||((b.dg?1:0)-(a.dg?1:0))||chg(b)-chg(a)).forEach(s=>{
     const cat=category(s);
-    if(cat==='X')return offload.push({s,why:`${s.l}×${s.w}×${s.h} cm is out of gauge: larger than any ULD (max base 606×244 cm on a 20 ft pallet, max 300 cm high on a freighter main deck)`});
+    if(cat==='X')return offload.push({s,why:`${s.l}×${s.w}×${s.h} cm is out of gauge: larger than any ULD or centre load (20 ft pallet 606×244 cm; centre load up to 300 cm wide and 960 cm long on a freighter main deck; max 300 cm high)`});
     if(pax&&isCAO(s))return offload.push({s,why:`Cargo Aircraft Only (${s.un||'CAO'}): IATA DGR does not allow it on a passenger aircraft. Book it on a freighter`});
     if(g==='belly'&&(cat==='C'||(longPiece(s)&&!s.ohg)))return offload.push({s,why:longPiece(s)?`${Math.max(s.l,s.w)} cm long: a lower-deck PMC is 318×244 cm and the ${ac.name} has no 20 ft positions. Book a freighter (PGA 20 ft or connected pallets), or set an overhang %`:`${s.h} cm high: the ${ac.name} lower deck takes pallets up to 160 cm (163 cm contour). Book a freighter main-deck pallet (up to 300 cm)`});
     if(g==='narrow'){if(!fitsDoor(s,ac.doorWH))return offload.push({s,why:`${s.l}×${s.w}×${s.h} cm does not fit through the ${ac.door} cm cargo door of the ${ac.name}`});
