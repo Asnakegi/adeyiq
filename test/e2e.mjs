@@ -272,6 +272,22 @@ console.log("\nModule 2 proration: through cargo prorated by distance at the hub
   await js("localStorage.removeItem('adeyiq-ships');localStorage.removeItem('adeyiq-m2');localStorage.removeItem('adeyiq-hub')");
 }
 
+console.log("\nCentre load: engines on several main-deck pallet positions");
+{
+  await go("/build");
+  await js("localStorage.removeItem('adeyiq-ships')");
+  await go("/build");
+  await js("(async()=>{const s=document.getElementById('acSel');s.value='B777F';s.dispatchEvent(new Event('change',{bubbles:true}));await new Promise(r=>setTimeout(r,400))})()");
+  const csv = "AWB,Goods,Pieces,Weight kg,L,W,H,Centre load\n000-50000011,Engine in stand,1,6000,500,300,250,yes\n000-50000022,Spare parts,10,800,100,80,60,\n";
+  await js("(async()=>{const dt=new DataTransfer();dt.items.add(new File([" + JSON.stringify(csv) + "],'eng.csv'));const f=document.getElementById('file');f.files=dt.files;f.dispatchEvent(new Event('change'));await new Promise(r=>setTimeout(r,1500))})()");
+  check(await js("JSON.parse(localStorage.getItem('adeyiq-ships')).some(s=>s.awb==='000-50000011'&&s.cl===true)"), "a Centre load column is read from a file");
+  const note = await js("(()=>{const c=[...document.querySelectorAll('#strip .uchip')].find(b=>b.textContent.includes('PGA'));if(c)c.click();return document.getElementById('info').innerText})()");
+  check(note.includes("Centre load") && note.includes("takes both sides of 2 rows (4 PMC positions)"), "the engine's ULD says it takes both sides of 2 rows, 4 PMC positions");
+  await js("document.getElementById('addPanel').hidden&&document.getElementById('addToggle').click()");
+  check(await js("!!document.getElementById('sCl')"), "Add Cargo has a Centre load option");
+  await js("localStorage.removeItem('adeyiq-ships')");
+}
+
 console.log("\nHelp and glossary");
 {
   const isOpen = () => js("!!(document.getElementById('adqHelp')||{}).open");
