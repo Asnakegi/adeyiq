@@ -296,6 +296,26 @@ console.log("\nCentre load: engines on several main-deck pallet positions");
   await js("localStorage.removeItem('adeyiq-ships')");
 }
 
+console.log("\nDeck choice on freighters with a main and a lower deck");
+{
+  await go("/build");
+  await js("localStorage.removeItem('adeyiq-ships')");
+  await go("/build");
+  const pick = (id) => js("(async()=>{const s=document.getElementById('acSel');s.value='" + id + "';s.dispatchEvent(new Event('change',{bubbles:true}));await new Promise(r=>setTimeout(r,500))})()");
+  await js("document.getElementById('addPanel').hidden&&document.getElementById('addToggle').click()");
+  const shown = () => js("(()=>{const e=document.getElementById('sDeck');return !!e&&e.getBoundingClientRect().height>0})()");
+  await pick("B787-9");
+  check(!(await shown()), "no deck choice on a passenger aircraft");
+  await pick("B777F");
+  check(await shown(), "the 777F shows the deck choice next to Load on");
+  const csv = "AWB,Goods,Pieces,Weight kg,L,W,H,Deck\n000-70001001,Boxes A,20,800,80,60,50,Main\n000-70001002,Boxes B,20,800,80,60,50,LD\n";
+  await js("(async()=>{const dt=new DataTransfer();dt.items.add(new File([" + JSON.stringify(csv) + "],'deck.csv'));const f=document.getElementById('file');f.files=dt.files;f.dispatchEvent(new Event('change'));await new Promise(r=>setTimeout(r,1500))})()");
+  check(await js("JSON.stringify(JSON.parse(localStorage.getItem('adeyiq-ships')).map(s=>s.deck))") === JSON.stringify(["main", "lower"]), "a Deck column (Main, LD) is read from a file");
+  await js("document.getElementById('listPanel').hidden&&document.getElementById('listToggle').click()");
+  check(await js("(()=>{const t=document.getElementById('cargo').innerText;return t.includes('main deck')&&t.includes('lower deck')})()"), "the cargo list shows the deck chosen");
+  await js("localStorage.removeItem('adeyiq-ships')");
+}
+
 console.log("\nHelp and glossary");
 {
   const isOpen = () => js("!!(document.getElementById('adqHelp')||{}).open");
