@@ -327,6 +327,8 @@ console.log("\nLower-deck overhang: up to 400 cm on a lower-deck PMC with a spac
   const info = await js("(()=>{const c=document.querySelector('#strip .uchip');if(c)c.click();return document.getElementById('info').innerText})()");
   check(/^1 ULD/.test(await js("document.getElementById('st1s').textContent")) && info.includes("Lower-deck overhang") && info.includes("100 + 23 = 123 cm of the 160 cm allowed") && info.includes("+ 25%"), "a 380 cm crate on a 787-9 loads as a lower-deck overhang with the spacer and the +25% charge");
   check(await js("!!document.getElementById('rLdMax')&&document.getElementById('rLdSp').value==='23'&&document.getElementById('rLdOhg').value==='25'"), "the overhang length, spacer and charge are editable rules");
+  const iso = await js("document.getElementById('iso').textContent");
+  check(iso.includes("Lower-deck overhang: 31 cm each side on a 23 cm spacer · loaded") && !iso.includes("do not fit") && (await js("document.getElementById('iso').innerHTML.includes('#A87442')")), "the 3D view shows the spacer and the crate centred on it, 31 cm over each side, loaded");
   await js("localStorage.removeItem('adeyiq-ships')");
 }
 
