@@ -468,6 +468,7 @@ body:not(.hubon) .hubf{display:none!important}
     <label title="Longest piece on a lower-deck PMC (318 cm base) with overhang">Lower-deck overhang max length cm<input id="rLdMax" type="number" value="400"></label>
     <label title="Spacer (shoring) under an overhanging piece; piece height + spacer must stay within 160 cm">Lower-deck overhang spacer cm<input id="rLdSp" type="number" value="23"></label>
     <label title="Added to the higher of gross and volumetric weight">Lower-deck overhang charge %<input id="rLdOhg" type="number" value="25"></label>
+    <label title="Longest loose piece a narrow-body bulk hold takes: it must turn through the small door into the hold. Placeholder: use your aircraft's door loading chart">Narrow-body bulk max piece length cm<input id="rNbMax" type="number" value="250"></label>
     <label>Lower-deck pallet max kg<input id="rPmcL" type="number" value="4626"></label>
     <label>Main-deck pallet max kg<input id="rPmcM" type="number" value="6804"></label>
     <label>737 freighter pallet max kg<input id="rPagN" type="number" value="2500"></label>
@@ -601,7 +602,7 @@ function setHand(id,h){try{const o=handAll();if(h.off.length||h.on.length||h.max
 function canCarry(ac,s){const c=category(s);if(c==='X')return false;
   if(centreLoad(s))return ac.g==='freighter'&&!!ac.main&&!ac.main.single&&(Math.max(s.l,s.w)<=318||!ac.noPGA)&&!(ac.g!=='freighter'&&isCAO(s));
   if(ac.g!=='freighter'&&isCAO(s))return false;
-  if(ac.g==='narrow')return fitsDoor(s,ac.doorWH);
+  if(ac.g==='narrow')return fitsDoor(s,ac.doorWH)&&Math.max(s.l,s.w,s.h)<=(R('rNbMax')||250);
   if(ac.g==='belly')return ldOver(s)||(c!=='C'&&(!longPiece(s)||s.ohg>0));
   if(longPiece(s)&&!s.ohg)return!ac.noPGA;return s.h<=Math.max(...mainTypes(ac).map(t=>ULD[t].H))}
 function capM3(ac){const eff=(R('rEff')||85)/100,lo=ac.low?(ac.low.fwd.rows+ac.low.aft.rows)*2*ULD.AKE.vol:0,ak=ac.akh?(ac.akh.fwd.rows+ac.akh.aft.rows)*2*ULD.AKH.vol:0,
@@ -1012,6 +1013,7 @@ function buildUlds(){const ships=cargoOf();LDO=new Set();
     if(ldOver(s)&&ac.low&&(g==='belly'||(twoDecks(ac)&&s.deck==='lower'))){for(let k=0;k<s.pcs;k++){const u=newUld('PMCL');u.excl=true;u.ldo=true;u.flags.add('Overhang');add(u,s,1)}LDO.add(s.id);return}
     if(g==='belly'&&(cat==='C'||(longPiece(s)&&!s.ohg)))return offload.push({s,why:ldWhy(s,ac)});
     if(g==='narrow'){if(!fitsDoor(s,ac.doorWH))return offload.push({s,why:`${s.l}×${s.w}×${s.h} cm does not fit through the ${ac.door} cm cargo door of the ${ac.name}`});
+      if(Math.max(s.l,s.w,s.h)>(R('rNbMax')||250))return offload.push({s,why:`${Math.max(s.l,s.w,s.h)} cm long: a narrow-body bulk hold takes loose pieces up to ${R('rNbMax')||250} cm (it has to turn through the door into the hold). Book a wide-body${ldOver(s)?' (lower-deck overhang on a spacer)':''} or a freighter`});
       if(ac.akh&&s.h<=110&&fitsBase(s.l,s.w,150,150)&&!s.excl)place(s,['AKH']);else bulkLoads.push(s);return}
     if(twoDecks(ac)&&s.deck==='lower'&&(centreLoad(s)||longPiece(s)||cat==='C'))return offload.push({s,why:`lower deck chosen, but ${s.l}×${s.w}×${s.h} cm is too big for the ${ac.name} lower deck (pallets 318×244 cm, up to 160 cm high): choose Main deck or Auto`});
     if(g==='freighter'&&centreLoad(s)){const big=Math.max(s.l,s.w)>318;if(big&&ac.noPGA)return offload.push({s,why:`centre load ${s.l}×${s.w}×${s.h} cm needs 20 ft pallet positions: the ${ac.name} has none. Book a wide-body freighter`});

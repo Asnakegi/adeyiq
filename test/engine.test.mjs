@@ -803,3 +803,11 @@ test("lower deck: a refused piece says every limit it breaks and where it can go
   assert.match(why, /centre load/); assert.doesNotMatch(why, /overhang %/);
   assert.equal(planRun("B777F", [big]).b.offload.length, 0, "on the 777F it loads as a centre load");
 });
+test("narrow-body bulk: a 342 cm crate is not loaded loose and not recommended for a narrow-body", () => {
+  const crate = { id: "n1", awb: "000-90000011", nat: "ENGINE STAND", pcs: 1, wt: 480, l: 342, w: 171, h: 120 };
+  const b = planRun("A320neo", [crate]).b;
+  assert.ok(b.offload.some((o) => /narrow-body bulk hold takes loose pieces up to 250 cm/.test(o.why)), b.offload.map((o) => o.why).join(" | "));
+  const r = recommend([crate]);
+  assert.ok(r.best && r.best.ac.g !== "narrow", `recommended: ${r.best && r.best.ac.id}`);
+  assert.equal(planRun("A320neo", [{ ...crate, id: "n2", l: 200 }]).b.offload.length, 0, "a 200 cm piece still goes in the bulk hold");
+});
