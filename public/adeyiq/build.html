@@ -571,6 +571,11 @@ const longPiece=s=>!fitsBase(s.l,s.w,318,244);
    Chargeable weight: the higher of gross and volumetric weight, plus rLdOhg (25%). LDO: shipments built this way. */
 const ldOver=s=>{const a=Math.min(s.l,s.w),b=Math.max(s.l,s.w);return b>318&&b<=(R('rLdMax')||400)&&a<=244&&s.h>0&&s.h+(R('rLdSp')||0)<=160};
 let LDO=new Set();
+/* why a piece cannot go in a lower deck: every limit it breaks, and where it can go instead */
+function ldWhy(s,ac){const a=Math.min(s.l,s.w),b=Math.max(s.l,s.w),sp=R('rLdSp')||0,mx=R('rLdMax')||400,w=[],hh=b>318?s.h+sp:s.h;
+  if(b>mx)w.push(`${b} cm long (up to ${mx} cm with lower-deck overhang)`);if(a>244)w.push(`${a} cm wide (pallet 244 cm)`);
+  if(hh>160)w.push(b>318?`${s.h} cm high + ${sp} cm spacer = ${hh} cm (lower deck up to 160 cm)`:`${s.h} cm high (lower deck up to 160 cm)`);
+  return`too big for the ${ac.name} lower deck: ${w.length?w.join(', '):`${s.l}×${s.w}×${s.h} cm`}. Book a freighter main deck${clSize(s)?' (on a 777F or 747-8F it loads as a centre load)':longPiece(s)?' (20 ft pallet)':''}`}
 /* centre load: a heavy piece (engine in its stand, or marked by hand) on the main-deck centreline. It overhangs the pallet
    into the side and next positions, so it takes both sides of every row it covers: a 20 ft engine takes 2 rows = 4 PMC positions.
    Any piece wider than a pallet (244 cm, up to 300) or longer than a 20 ft pallet (606 cm, up to CL_MAX = 3 rows) is centre-loaded
@@ -1005,7 +1010,7 @@ function buildUlds(){const ships=cargoOf();LDO=new Set();
     if(cat==='X')return offload.push({s,why:`${s.l}×${s.w}×${s.h} cm is out of gauge: larger than any ULD or centre load (20 ft pallet 606×244 cm; centre load up to 300 cm wide and 960 cm long on a freighter main deck; max 300 cm high)`});
     if(pax&&isCAO(s))return offload.push({s,why:`Cargo Aircraft Only (${s.un||'CAO'}): IATA DGR does not allow it on a passenger aircraft. Book it on a freighter`});
     if(ldOver(s)&&ac.low&&(g==='belly'||(twoDecks(ac)&&s.deck==='lower'))){for(let k=0;k<s.pcs;k++){const u=newUld('PMCL');u.excl=true;u.ldo=true;u.flags.add('Overhang');add(u,s,1)}LDO.add(s.id);return}
-    if(g==='belly'&&(cat==='C'||(longPiece(s)&&!s.ohg)))return offload.push({s,why:longPiece(s)?`${Math.max(s.l,s.w)} cm long: a lower-deck PMC is 318×244 cm and the ${ac.name} has no 20 ft positions. Book a freighter (PGA 20 ft or connected pallets), or set an overhang %`:`${s.h} cm high: the ${ac.name} lower deck takes pallets up to 160 cm (163 cm contour). Book a freighter main-deck pallet (up to 300 cm)`});
+    if(g==='belly'&&(cat==='C'||(longPiece(s)&&!s.ohg)))return offload.push({s,why:ldWhy(s,ac)});
     if(g==='narrow'){if(!fitsDoor(s,ac.doorWH))return offload.push({s,why:`${s.l}×${s.w}×${s.h} cm does not fit through the ${ac.door} cm cargo door of the ${ac.name}`});
       if(ac.akh&&s.h<=110&&fitsBase(s.l,s.w,150,150)&&!s.excl)place(s,['AKH']);else bulkLoads.push(s);return}
     if(twoDecks(ac)&&s.deck==='lower'&&(centreLoad(s)||longPiece(s)||cat==='C'))return offload.push({s,why:`lower deck chosen, but ${s.l}×${s.w}×${s.h} cm is too big for the ${ac.name} lower deck (pallets 318×244 cm, up to 160 cm high): choose Main deck or Auto`});
