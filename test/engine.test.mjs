@@ -787,3 +787,11 @@ test("lower-deck overhang: a 380 cm piece loads on a 787-9 lower-deck PMC with t
   const f = planRun("B777F", [{ ...p("1005", 380, 100), deck: "lower" }]).b;
   assert.ok(f.ulds[0].ldo && f.ulds[0].type === "PMCL", "on a freighter with Lower deck chosen it is built the same way");
 });
+test("lower-deck overhang: it lies across the hold width on the spacer and takes one position, like any lower-deck pallet", () => {
+  const long = { id: "2001", awb: "000-80002001", nat: "Long crate", pcs: 1, wt: 600, l: 380, w: 120, h: 100 };
+  const fit = { id: "2002", awb: "000-80002002", nat: "Crates", pcs: 4, wt: 2000, l: 150, w: 100, h: 140 };
+  const { b } = planRun("B787-9", [long, fit]);
+  const o = b.ulds.find((u) => u.ldo), n = b.ulds.find((u) => !u.ldo && u.type === "PMCL");
+  assert.ok(o && n && o.blk && n.blk, "both placed");
+  assert.equal(Math.round(o.blk.len), Math.round(n.blk.len), "same hold length as a normal lower-deck pallet");
+});
