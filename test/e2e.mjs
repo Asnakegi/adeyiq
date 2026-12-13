@@ -316,6 +316,20 @@ console.log("\nDeck choice on freighters with a main and a lower deck");
   await js("localStorage.removeItem('adeyiq-ships')");
 }
 
+console.log("\nLower-deck overhang: up to 400 cm on a lower-deck PMC with a spacer");
+{
+  await go("/build");
+  await js("localStorage.removeItem('adeyiq-ships')");
+  await go("/build");
+  await js("(async()=>{const s=document.getElementById('acSel');s.value='B787-9';s.dispatchEvent(new Event('change',{bubbles:true}));await new Promise(r=>setTimeout(r,400))})()");
+  const csv = "AWB,Goods,Pieces,Weight kg,L,W,H\n000-80001001,Long crate,1,600,380,120,100\n";
+  await js("(async()=>{const dt=new DataTransfer();dt.items.add(new File([" + JSON.stringify(csv) + "],'ldo.csv'));const f=document.getElementById('file');f.files=dt.files;f.dispatchEvent(new Event('change'));await new Promise(r=>setTimeout(r,1500))})()");
+  const info = await js("(()=>{const c=document.querySelector('#strip .uchip');if(c)c.click();return document.getElementById('info').innerText})()");
+  check(/^1 ULD/.test(await js("document.getElementById('st1s').textContent")) && info.includes("Lower-deck overhang") && info.includes("100 + 23 = 123 cm of the 160 cm allowed") && info.includes("+ 25%"), "a 380 cm crate on a 787-9 loads as a lower-deck overhang with the spacer and the +25% charge");
+  check(await js("!!document.getElementById('rLdMax')&&document.getElementById('rLdSp').value==='23'&&document.getElementById('rLdOhg').value==='25'"), "the overhang length, spacer and charge are editable rules");
+  await js("localStorage.removeItem('adeyiq-ships')");
+}
+
 console.log("\nHelp and glossary");
 {
   const isOpen = () => js("!!(document.getElementById('adqHelp')||{}).open");
