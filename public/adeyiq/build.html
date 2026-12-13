@@ -1155,7 +1155,13 @@ function planCore(b,ord,bind){
 /* ---------- 3D ULD (pieces packed by real dimensions) ---------- */
 function bounds(prof,z){const xs=[];for(let i=0;i<prof.length;i++){const[p0,p1]=[prof[i],prof[(i+1)%prof.length]];const[za,zb]=[p0[1],p1[1]];if((z>=Math.min(za,zb)-1e-6)&&(z<=Math.max(za,zb)+1e-6)){if(za===zb){xs.push(p0[0],p1[0])}else xs.push(p0[0]+(p1[0]-p0[0])*(z-za)/(zb-za))}}return xs.length?[Math.min(...xs),Math.max(...xs)]:[0,0]}
 const PCACHE=new Map();
-function packUld(u){const key=u.type+'|'+u.items.map(i=>i.s.id+':'+i.p).join(',')+'|'+(u.ohg||0);if(PCACHE.has(key))return PCACHE.get(key);const r=packItems(u.type,u.items,u.ohg);PCACHE.set(key,r);return r}
+/* lower-deck overhang drawing: spacer bars across the pallet, then the piece on them, centred so it overhangs both sides equally */
+const SPACER={awb:'Spacer',nat:'Spacer',dg:'',shc:[]};
+function ldoPack(u){const T=ULD[u.type],s=u.items[0].s,sp=R('rLdSp')||0,Lg=Math.max(s.l,s.w),Wd=Math.min(s.l,s.w),x0=(T.W-Lg)/2,y0=(T.Dp-Wd)/2,bars=Math.max(2,Math.min(4,Math.round(Wd/60))),bw=Math.min(20,Wd/bars),boxes=[];
+  if(sp>0)for(let k=0;k<bars;k++){const yy=y0+(Wd-bw)*k/(bars-1);boxes.push({p:{s:SPACER,l:T.W,w:bw,h:sp,kg:0,spacer:true},x0:0,y0:yy,z0:0,x1:T.W,y1:yy+bw,z1:sp,v:.1})}
+  boxes.push({p:{s,l:Lg,w:Wd,h:s.h,kg:s.wt/s.pcs},x0,y0,z0:sp,x1:x0+Lg,y1:y0+Wd,z1:sp+s.h,v:.08});
+  return{boxes,notShown:0,notDrawn:0,top:sp+s.h,ldo:{each:Math.max(0,(Lg-T.W)/2),sp}}}
+function packUld(u){if(u.ldo)return ldoPack(u);const key=u.type+'|'+u.items.map(i=>i.s.id+':'+i.p).join(',')+'|'+(u.ohg||0);if(PCACHE.has(key))return PCACHE.get(key);const r=packItems(u.type,u.items,u.ohg);PCACHE.set(key,r);return r}
 /* packing results remembered across builds (same ULD type and same pieces → same answer) */
 const PKMEMO=new Map();
 function packFast(type,items,ohg){const key=type+"|"+(ohg||0)+"|"+items.map(i=>i.s.id+":"+i.s.l+"x"+i.s.w+"x"+i.s.h+":"+i.p).sort().join(",");let r=PKMEMO.get(key);if(!r){r=packItems(type,items,ohg);if(PKMEMO.size>3000)PKMEMO.clear();PKMEMO.set(key,r)}return r}
@@ -1229,18 +1235,18 @@ function drawUldTo(svg,u,yw,hovI,shownN,dz,hi,msg,pick){
   const faces=[{n:[ct,st],c:b=>[[b.x1,b.y0],[b.x1,b.y1]]},{n:[-ct,-st],c:b=>[[b.x0,b.y1],[b.x0,b.y0]]},{n:[-st,ct],c:b=>[[b.x1,b.y1],[b.x0,b.y1]]},{n:[st,-ct],c:b=>[[b.x0,b.y0],[b.x1,b.y0]]}].filter(f=>f.n[0]+f.n[1]>0);
   const boxes=shownN==null?pk.boxes:pk.boxes.slice(0,shownN);
   const vis=boxes.map((b,i)=>{const[rx,ry]=rot((b.x0+b.x1)/2,(b.y0+b.y1)/2);return{b,i,d:rx+ry}}).sort((p,q)=>p.b.z0-q.b.z0||p.d-q.d);
-  vis.forEach(({b,i})=>{const col=colorOf(b.p.s.awb),hov=hovI===i,pk2=!!(pick&&pick.has(i)),stk=`stroke="${pk2?'#FFD21F':hov?'var(--fg)':'rgba(10,37,64,.45)'}" stroke-width="${pk2?2.4:hov?1.8:.6}"`,lift=shownN!=null&&i===shownN-1?dz:0,z0=b.z0+lift,z1=b.z1+lift;let g=`<g data-i="${i}"${hi&&hi!==b.p.s.awb?' opacity=".18"':''}>`;
+  vis.forEach(({b,i})=>{const col=b.p.spacer?'#A87442':colorOf(b.p.s.awb),hov=hovI===i,pk2=!!(pick&&pick.has(i)),stk=`stroke="${pk2?'#FFD21F':hov?'var(--fg)':'rgba(10,37,64,.45)'}" stroke-width="${pk2?2.4:hov?1.8:.6}"`,lift=shownN!=null&&i===shownN-1?dz:0,z0=b.z0+lift,z1=b.z1+lift;let g=`<g data-i="${i}"${hi&&hi!==b.p.s.awb?' opacity=".18"':''}>`;
     faces.forEach(f=>{const[[ax,ay],[bx2,by]]=f.c(b);const pts=[P(ax,ay,z0),P(bx2,by,z0),P(bx2,by,z1),P(ax,ay,z1)];g+=poly(pts,col,stk)+poly(pts,`rgba(0,0,0,${(0.3-0.14*(f.n[0]-f.n[1])/1.414).toFixed(2)})`)});
     const top=[P(b.x0,b.y0,z1),P(b.x1,b.y0,z1),P(b.x1,b.y1,z1),P(b.x0,b.y1,z1)];g+=poly(top,col,stk)+poly(top,pk2?'rgba(255,210,31,.55)':`rgba(255,255,255,${b.v})`);
     if(b.p.s.dg){const cx=(b.x0+b.x1)/2,cy=(b.y0+b.y1)/2,r=Math.min(b.x1-b.x0,b.y1-b.y0)/4;g+=`<polygon points="${P(cx-r,cy,z1)} ${P(cx,cy-r,z1)} ${P(cx+r,cy,z1)} ${P(cx,cy+r,z1)}" fill="#fff" stroke="#c0392b" stroke-width="1"/>`}
     o+=g+'</g>'});
   /* contour clearance: green when every piece is inside the contour, amber for a declared overhang, red when a piece breaks it */
-  const over=Math.round(pk.top-T.H),ovh=Math.round(Math.max(0,...pk.boxes.map(b=>Math.max(-b.y0,b.y1-T.Dp,-b.x0,b.x1-T.W)))),bad=over>0||pk.notShown>0||(ovh>0&&!u.ohg);
+  const over=Math.round(pk.top-T.H),ovh=Math.round(Math.max(0,...pk.boxes.map(b=>Math.max(-b.y0,b.y1-T.Dp,-b.x0,b.x1-T.W)))),bad=over>0||pk.notShown>0||(ovh>0&&!u.ohg&&!u.ldo);
   const cc=bad?'#EF4444':ovh>0?'#F59E0B':'#10B981';
   const ws=`fill="none" stroke="${cc}" stroke-width="1.7" stroke-dasharray="6 4" opacity=".95"`;
   [0,T.Dp].forEach(y=>{o+=`<polygon points="${T.prof.map(([x,z])=>P(x,y,z)).join(' ')}" ${ws}/>`});
   T.prof.forEach(([x,z])=>{const[a1,a2]=P(x,0,z).split(','),[b1,b2]=P(x,T.Dp,z).split(',');o+=`<line x1="${a1}" y1="${a2}" x2="${b1}" y2="${b2}" ${ws}/>`});
-  const badge=over>0?`✕ Above the contour by ${over} cm`:pk.notShown>0?`✕ ${pk.notShown} pieces do not fit the contour`:ovh>0?`${u.ohg?'⚠ Declared overhang':'✕ Overhang'}: ${ovh} cm beyond the pallet edge`:(pk.notDrawn>0?`✓ Fits by weight and volume · ${pk.boxes.length} of ${pk.boxes.length+pk.notDrawn} pcs drawn`:`✓ Clears contour: ${Math.max(0,Math.round(T.H-pk.top))} cm headroom remaining`);
+  const badge=over>0?`✕ Above the contour by ${over} cm`:pk.notShown>0?`✕ ${pk.notShown} pieces do not fit the contour`:pk.ldo?`⚠ Lower-deck overhang: ${Math.round(pk.ldo.each)} cm each side on a ${pk.ldo.sp} cm spacer · loaded`:ovh>0?`${u.ohg?'⚠ Declared overhang':'✕ Overhang'}: ${ovh} cm beyond the pallet edge`:(pk.notDrawn>0?`✓ Fits by weight and volume · ${pk.boxes.length} of ${pk.boxes.length+pk.notDrawn} pcs drawn`:`✓ Clears contour: ${Math.max(0,Math.round(T.H-pk.top))} cm headroom remaining`);
   const[bx0,by0]=P(T.W/2,T.Dp/2,T.H).split(',').map(Number),bw=badge.length*6.3+20,bxl=Math.max(6,Math.min(VW-bw-6,bx0-bw/2)),byt=Math.max(6,by0-34);
   o+=`<g aria-hidden="true"><rect x="${bxl.toFixed(1)}" y="${byt.toFixed(1)}" width="${bw.toFixed(1)}" height="22" rx="11" fill="${cc}"/><text x="${(bxl+bw/2).toFixed(1)}" y="${(byt+15).toFixed(1)}" text-anchor="middle" font-family="IBM Plex Sans" font-size="12" font-weight="600" fill="#fff">${badge}</text></g>`;
   o+=`<text x="12" y="${VH-12}" font-family="IBM Plex Sans" font-size="12" fill="${cc}">— ${T.contour}</text>`;
