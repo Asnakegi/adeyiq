@@ -385,8 +385,8 @@ const pctx = { Math, Map, Set, Array, Number, String, JSON, Object, performance,
   $: (id) => ({ value: inputDefaults[id] ?? "" }), fmt: (n, d = 0) => Number(n || 0).toFixed(d), BULKN: null,
   localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) } };
 vm.createContext(pctx);
-vm.runInContext(planSrc + "\nthis.P.setPayOwn=setPayOwn;this.P.payMax=payMax;this.P.AC=AC;this.P.recommend=list=>recommend(list.map(mk));this.P.uSig=uSig;this.P.setHand=setHand;this.P.M2=M2;this.P.PRANK=PRANK;", pctx);
-const { run: planRun, R: setting, setPayOwn, payMax, AC, recommend, uSig, setHand, M2, PRANK } = pctx.P;
+vm.runInContext(planSrc + "\nthis.P.setPayOwn=setPayOwn;this.P.payMax=payMax;this.P.AC=AC;this.P.recommend=list=>recommend(list.map(mk));this.P.uSig=uSig;this.P.setHand=setHand;this.P.M2=M2;this.P.PRANK=PRANK;this.P.chgOf=chgOf;", pctx);
+const { run: planRun, R: setting, setPayOwn, payMax, AC, recommend, uSig, setHand, M2, PRANK, chgOf } = pctx.P;
 const withPayload = (id, kg, fn) => { setPayOwn(id, kg); try { return fn(); } finally { setPayOwn(id, 0); } };
 const onBoardKg = (b) => b.ulds.reduce((s, u) => s + (u.pos ? u.kg : 0), 0);
 
@@ -771,4 +771,27 @@ test("deck choice: Main deck and Lower deck build and load only on that deck; Au
   assert.ok(t.offload.some((o) => /lower deck chosen/.test(o.why)), "too tall for the lower deck: offloaded with the reason");
   const pax = planRun("B787-9", [box("1004", "main")]).b;
   assert.equal(pax.offload.length, 0, "the choice is ignored on aircraft without both decks");
+});
+
+// ---------- lower-deck overhang: up to 400 cm on a lower-deck PMC with a 23 cm spacer, +25% chargeable weight ----------
+test("lower-deck overhang: a 380 cm piece loads on a 787-9 lower-deck PMC with the spacer, charged +25%", () => {
+  const p = (id, l, h) => ({ id, awb: "000-8000" + id, nat: "Long crate", pcs: 1, wt: 600, l, w: 120, h });
+  const { b } = planRun("B787-9", [p("1001", 380, 100), p("1002", 380, 140), p("1003", 420, 100)]);
+  const u = b.ulds.find((x) => x.items.some((i) => i.s.id === "1001"));
+  assert.ok(u && u.type === "PMCL" && u.ldo && u.flags.has("Overhang") && u.pos && u.blk.c !== "main", `own lower-deck PMC in a hold (${u && u.pos})`);
+  assert.ok(b.offload.some((o) => o.s.id === "1002"), "140 cm + 23 cm spacer = 163 cm: over the 160 cm build, not loaded");
+  assert.ok(b.offload.some((o) => o.s.id === "1003"), "420 cm: longer than 400 cm, not loaded");
+  assert.equal(Math.round(chgOf(u.items[0].s, 6000)), 950, "higher of 600 kg gross and 760 kg volumetric, + 25%");
+  const plain = planRun("B787-9", [p("1004", 300, 100)]).b;
+  assert.equal(Math.round(chgOf(plain.ulds[0].items[0].s, 6000)), 600, "a piece that fits the pallet pays no overhang charge");
+  const f = planRun("B777F", [{ ...p("1005", 380, 100), deck: "lower" }]).b;
+  assert.ok(f.ulds[0].ldo && f.ulds[0].type === "PMCL", "on a freighter with Lower deck chosen it is built the same way");
+});
+test("lower-deck overhang: it lies across the hold width on the spacer and takes one position, like any lower-deck pallet", () => {
+  const long = { id: "2001", awb: "000-80002001", nat: "Long crate", pcs: 1, wt: 600, l: 380, w: 120, h: 100 };
+  const fit = { id: "2002", awb: "000-80002002", nat: "Crates", pcs: 4, wt: 2000, l: 150, w: 100, h: 140 };
+  const { b } = planRun("B787-9", [long, fit]);
+  const o = b.ulds.find((u) => u.ldo), n = b.ulds.find((u) => !u.ldo && u.type === "PMCL");
+  assert.ok(o && n && o.blk && n.blk, "both placed");
+  assert.equal(Math.round(o.blk.len), Math.round(n.blk.len), "same hold length as a normal lower-deck pallet");
 });

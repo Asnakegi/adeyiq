@@ -465,6 +465,9 @@ body:not(.hubon) .hubf{display:none!important}
     <label>OHG at/above threshold %<input id="rOhgHi" type="number" value="50"></label>
     <label>AKE max kg<input id="rAke" type="number" value="1588"></label>
     <label>AKH max kg<input id="rAkh" type="number" value="1134"></label>
+    <label title="Longest piece on a lower-deck PMC (318 cm base) with overhang">Lower-deck overhang max length cm<input id="rLdMax" type="number" value="400"></label>
+    <label title="Spacer (shoring) under an overhanging piece; piece height + spacer must stay within 160 cm">Lower-deck overhang spacer cm<input id="rLdSp" type="number" value="23"></label>
+    <label title="Added to the higher of gross and volumetric weight">Lower-deck overhang charge %<input id="rLdOhg" type="number" value="25"></label>
     <label>Lower-deck pallet max kg<input id="rPmcL" type="number" value="4626"></label>
     <label>Main-deck pallet max kg<input id="rPmcM" type="number" value="6804"></label>
     <label>737 freighter pallet max kg<input id="rPagN" type="number" value="2500"></label>
@@ -563,6 +566,11 @@ function category(s){const{l,w,h}=s;if(!l||!w||!h)return'X';
   if(h<=300&&(fitsBase(l,w,606,244)||s.ohg>0))return'C';return'X'}
 const CATTXT={A:'Container',B:'Lower-deck pallet',C:'Freighter main deck',X:'Out of gauge'};
 const longPiece=s=>!fitsBase(s.l,s.w,318,244);
+/* lower-deck overhang: a piece longer than the 318 cm PMC base, up to rLdMax (400 cm), at most 244 cm wide, goes on its own
+   lower-deck PMC raised on a spacer of rLdSp (23 cm), so piece height + spacer must stay within the 160 cm lower-deck build.
+   Chargeable weight: the higher of gross and volumetric weight, plus rLdOhg (25%). LDO: shipments built this way. */
+const ldOver=s=>{const a=Math.min(s.l,s.w),b=Math.max(s.l,s.w);return b>318&&b<=(R('rLdMax')||400)&&a<=244&&s.h>0&&s.h+(R('rLdSp')||0)<=160};
+let LDO=new Set();
 /* centre load: a heavy piece (engine in its stand, or marked by hand) on the main-deck centreline. It overhangs the pallet
    into the side and next positions, so it takes both sides of every row it covers: a 20 ft engine takes 2 rows = 4 PMC positions.
    Any piece wider than a pallet (244 cm, up to 300) or longer than a 20 ft pallet (606 cm, up to CL_MAX = 3 rows) is centre-loaded
@@ -589,7 +597,7 @@ function canCarry(ac,s){const c=category(s);if(c==='X')return false;
   if(centreLoad(s))return ac.g==='freighter'&&!!ac.main&&!ac.main.single&&(Math.max(s.l,s.w)<=318||!ac.noPGA)&&!(ac.g!=='freighter'&&isCAO(s));
   if(ac.g!=='freighter'&&isCAO(s))return false;
   if(ac.g==='narrow')return fitsDoor(s,ac.doorWH);
-  if(ac.g==='belly')return c!=='C'&&(!longPiece(s)||s.ohg>0);
+  if(ac.g==='belly')return ldOver(s)||(c!=='C'&&(!longPiece(s)||s.ohg>0));
   if(longPiece(s)&&!s.ohg)return!ac.noPGA;return s.h<=Math.max(...mainTypes(ac).map(t=>ULD[t].H))}
 function capM3(ac){const eff=(R('rEff')||85)/100,lo=ac.low?(ac.low.fwd.rows+ac.low.aft.rows)*2*ULD.AKE.vol:0,ak=ac.akh?(ac.akh.fwd.rows+ac.akh.aft.rows)*2*ULD.AKH.vol:0,
   bk=ac.bulkHolds?Object.values(ac.bulkHolds).reduce((s,h)=>s+h.m3,0):0,mn=ac.main?mainPos(ac)*ULD[mainTypes(ac)[mainTypes(ac).length-1]].vol:0;return(lo+ak+mn)*eff+bk}
@@ -602,7 +610,7 @@ function fitsDoor(s,wh){const d=[s.l,s.w,s.h].sort((a,b)=>a-b);return d[0]<=Math
 const volM3=s=>s.pcs*s.l*s.w*s.h/1e6,volKg=s=>volM3(s)*1e6/R('rDiv'),chg=s=>Math.max(s.wt,volKg(s));
 /* Module 2: a shipment with a rate earns freight (chargeable kg × rate, at least the minimum charge) plus surcharges
    (fuel and security per chargeable kg, a fee per DG shipment). Charges are set per flight in the Module 2 bar. */
-const chgOf=(s,div)=>Math.max(s.wt,s.pcs*s.l*s.w*s.h/(div||6000)),m2c=()=>(typeof M2!=='undefined'&&M2.chg)||{},frOf=(s,div)=>s.rate>0?Math.max(chgOf(s,div)*s.rate,+m2c().min||0):0,surOf=(s,div)=>s.rate>0?chgOf(s,div)*((+m2c().fuel||0)+(+m2c().sec||0))+(s.dg?+m2c().dg||0:0):0,revOf=(s,div)=>frOf(s,div)+surOf(s,div);
+const chgOf=(s,div)=>Math.max(s.wt,s.pcs*s.l*s.w*s.h/(div||6000))*(typeof LDO!=='undefined'&&LDO.has(s.id)&&typeof R==='function'?1+R('rLdOhg')/100:1),m2c=()=>(typeof M2!=='undefined'&&M2.chg)||{},frOf=(s,div)=>s.rate>0?Math.max(chgOf(s,div)*s.rate,+m2c().min||0):0,surOf=(s,div)=>s.rate>0?chgOf(s,div)*((+m2c().fuel||0)+(+m2c().sec||0))+(s.dg?+m2c().dg||0:0):0,revOf=(s,div)=>frOf(s,div)+surOf(s,div);
 /* Module 2: revenue of the pieces on one ULD (a shipment split over ULDs is shared by pieces); partRev: loose pieces of a split shipment */
 const uldRev=(u,div)=>u.items.reduce((t,i)=>t+revOf(i.s,div)*prOf(i.s)*i.p/i.s.pcs,0),uldChg=(u,div)=>u.items.reduce((t,i)=>t+chgOf(i.s,div)*i.p/i.s.pcs,0),partRev=(x,div)=>x._of?revOf(x._of,div)*prOf(x._of)*x.pcs/x._of.pcs:revOf(x,div)*prOf(x),prOf=s=>typeof m2Share==='function'?m2Share(s):1;
 const isCAO=s=>CAO_UN.includes((s.un||'').toUpperCase().replace(/\s/g,''))||s.shc.includes('CAO');
@@ -621,7 +629,7 @@ function conflict1(a,b){const x=a.dg,y=b.dg;
   if((ice(a)&&(avi(b)||heg(b)))||(ice(b)&&(avi(a)||heg(a))))return'dry ice is kept away from animals and hatching eggs';
   if((rry(a)&&(avi(b)||heg(b)||fil(b)))||(rry(b)&&(avi(a)||heg(a)||fil(a))))return'radioactive goods are kept away from animals, eggs and film';
   return null}
-function charge(s,u){const c=chg(s);const kind=u?(u.type==='PGA'?'PGA':ULD[u.type].half?'AKE':'PMC'):(category(s)==='A'?'AKE':'PMC');const piv={AKE:R('rPivA'),PMC:R('rPivP'),PGA:2*R('rPivP')}[kind],T=R('rOhgT');
+function charge(s,u){const c=chg(s);if(u&&u.ldo){const p=R('rLdOhg');return{kg:c*(1+p/100),why:`chargeable weight + ${p}% lower-deck overhang`}}const kind=u?(u.type==='PGA'?'PGA':ULD[u.type].half?'AKE':'PMC'):(category(s)==='A'?'AKE':'PMC');const piv={AKE:R('rPivA'),PMC:R('rPivP'),PGA:2*R('rPivP')}[kind],T=R('rOhgT');
   let base=c,why='chargeable weight';if((s.excl||s.ohg>0||kind==='PGA')&&c<piv){base=piv;why=`pivot ${kind}`}
   const useOhg=s.ohg>0&&kind!=='PGA',ohg=useOhg?c*(s.ohg<T?R('rOhgLo'):R('rOhgHi'))/100:0;if(ohg)why+=` + OHG ${s.ohg<T?R('rOhgLo'):R('rOhgHi')}%`;return{kg:base+ohg,why}}
 
@@ -933,7 +941,7 @@ function hubSave(){try{localStorage.setItem(HUBK,JSON.stringify(HUB))}catch(e){}
 /* ---------- build ULDs ---------- */
 /* the cargo being built: all of it, or the cargo of the outbound flight picked in the hub plan */
 const cargoOf=()=>typeof HUB!=='undefined'&&HUB.on&&HUB.sel?ships.filter(s=>(HUBA[s.id]||{}).f===HUB.sel):ships;
-function buildUlds(){const ships=cargoOf();
+function buildUlds(){const ships=cargoOf();LDO=new Set();
   const ac=acNow(),g=ac.g,eff=R('rEff')/100,ulds=[],offload=[],bulkLoads=[],apart=[];let n=0;
   const newUld=t=>{const T=ULD[t];const u={id:`${t.startsWith('PMC')?'PMC':t}${String(++n).padStart(3,'0')}`,type:t,items:[],kg:0,m3:0,max:R(T.maxKey),cap:T.vol*eff,h:T.h,flags:new Set()};ulds.push(u);return u};
   const pax=g!=='freighter';
@@ -996,6 +1004,7 @@ function buildUlds(){const ships=cargoOf();
     const cat=category(s);
     if(cat==='X')return offload.push({s,why:`${s.l}×${s.w}×${s.h} cm is out of gauge: larger than any ULD or centre load (20 ft pallet 606×244 cm; centre load up to 300 cm wide and 960 cm long on a freighter main deck; max 300 cm high)`});
     if(pax&&isCAO(s))return offload.push({s,why:`Cargo Aircraft Only (${s.un||'CAO'}): IATA DGR does not allow it on a passenger aircraft. Book it on a freighter`});
+    if(ldOver(s)&&ac.low&&(g==='belly'||(twoDecks(ac)&&s.deck==='lower'))){for(let k=0;k<s.pcs;k++){const u=newUld('PMCL');u.excl=true;u.ldo=true;u.flags.add('Overhang');add(u,s,1)}LDO.add(s.id);return}
     if(g==='belly'&&(cat==='C'||(longPiece(s)&&!s.ohg)))return offload.push({s,why:longPiece(s)?`${Math.max(s.l,s.w)} cm long: a lower-deck PMC is 318×244 cm and the ${ac.name} has no 20 ft positions. Book a freighter (PGA 20 ft or connected pallets), or set an overhang %`:`${s.h} cm high: the ${ac.name} lower deck takes pallets up to 160 cm (163 cm contour). Book a freighter main-deck pallet (up to 300 cm)`});
     if(g==='narrow'){if(!fitsDoor(s,ac.doorWH))return offload.push({s,why:`${s.l}×${s.w}×${s.h} cm does not fit through the ${ac.door} cm cargo door of the ${ac.name}`});
       if(ac.akh&&s.h<=110&&fitsBase(s.l,s.w,150,150)&&!s.excl)place(s,['AKH']);else bulkLoads.push(s);return}
@@ -1085,7 +1094,7 @@ function planCore(b,ord,bind){
     const room=pay-onBoard()+1e-6;let payDrop=[];
     if(un.w>room){const keep=un.ulds.length>1?un.ulds.filter(u=>u.kg<=room).slice(0,1):[];payDrop=un.ulds.filter(u=>!keep.includes(u)).map(u=>({s:u.items[0].s,why:payWhy(u),uld:u,pay:true}));
       if(!keep.length){noPos.push(...payDrop);continue}un.ulds=keep;un.w=keep[0].kg}
-    const tiers=un.kind==='main'?[mainC]:un.kind==='ake'||un.ulds.some(u=>u.items.some(i=>i.s.deck==='lower'))?[lowC]:[lowC,mainC],L=c=>c.key==='main'&&un.kind==='pal'?MP(ac):un.kind==='pal'&&lower&&lower[c.key]&&lower[c.key].pal?c.len/lower[c.key].pal:un.len;let ok=false;
+    const tiers=un.kind==='main'?[mainC]:un.kind==='ake'||un.ulds.some(u=>u.ldo||u.items.some(i=>i.s.deck==='lower'))?[lowC]:[lowC,mainC],L=c=>c.key==='main'&&un.kind==='pal'?MP(ac):un.kind==='pal'&&lower&&lower[c.key]&&lower[c.key].pal?c.len/lower[c.key].pal:un.len;let ok=false;
     for(const tier of tiers){if(ok)break;
       const cands=tier.map(c=>({c,arm:posArm(c,c.used,L(c))})).sort((x,y)=>Math.abs(mom+un.w*x.arm)-Math.abs(mom+un.w*y.arm)).map(x=>x.c);
       for(const c of cands){if(c.key==='main'){const len=L(c),pitch=MP(ac),rows=Math.round(c.len/pitch),need=Math.round(len/pitch);c.occ=c.occ||new Array(rows).fill(null);
@@ -1355,7 +1364,7 @@ function renderInfo(){
    <div class="kv" style="margin-top:12px"><span>Volume fill</span><span><b>${pv<1&&pv>0?pv.toFixed(1):fmt(pv)}%</b> (${fmt(u.m3,1)} / ${fmt(u.cap,1)} m³)</span></div><div class="bar" role="img" aria-label="Volume fill ${fmt(pv)}%"><i class="${pv>100?'over':pv>90?'hi':''}" style="width:${Math.min(100,pv)}%"></i></div>
    <div class="kv"><span>Max weight</span><span><b>${pw<1&&pw>0?pw.toFixed(1):fmt(pw)}%</b> (${fmt(u.kg)} / ${fmt(u.max)} kg)</span></div><div class="bar" role="img" aria-label="Weight ${fmt(pw)}% of maximum"><i class="${pw>100?'over':pw>90?'hi':''}" style="width:${Math.min(100,pw)}%"></i></div>
    <div class="${hOk?'okline':'err'}">${hOk?'✓':'⚠'} ${pk.notDrawn>0?`Fits the ${esc(T.contour)} by usable volume (3D height shown for the first ${pk.boxes.length} pieces)`:`Height ${fmt(pk.top)} cm within ${esc(T.contour)}`}</div>
-   ${u.cl?`<div class="note" style="margin-top:4px"><b>Centre load</b>: on the main-deck centreline, overhanging into the side and next positions, so it takes both sides of ${u.rows} row${u.rows>1?'s':''} (${u.rows*2} PMC positions). Check the overhang, tie-down and floor limits in the aircraft weight and balance manual.</div>`:''}${u.type==='PGA'&&!u.cl?'<div class="note" style="margin-top:4px">Long cargo on a 20 ft pallet (or two connected pallets) on the main deck.</div>':''}
+   ${u.ldo?(()=>{const s=u.items[0].s,sp=R('rLdSp');return`<div class="note" style="margin-top:4px"><b>Lower-deck overhang</b>: ${Math.max(s.l,s.w)} cm on a 318 cm PMC base. It lies across the lower-deck width on a ${sp} cm spacer, so it takes no extra position: ${s.h} + ${sp} = ${s.h+sp} cm of the 160 cm allowed. Charged on the higher of gross and volumetric weight + ${R('rLdOhg')}%. Check the overhang with the aircraft loading manual.</div>`})():''}${u.cl?`<div class="note" style="margin-top:4px"><b>Centre load</b>: on the main-deck centreline, overhanging into the side and next positions, so it takes both sides of ${u.rows} row${u.rows>1?'s':''} (${u.rows*2} PMC positions). Check the overhang, tie-down and floor limits in the aircraft weight and balance manual.</div>`:''}${u.type==='PGA'&&!u.cl?'<div class="note" style="margin-top:4px">Long cargo on a 20 ft pallet (or two connected pallets) on the main deck.</div>':''}
    ${M2.on?(()=>{const d=R('rDiv'),rv=uldRev(u,d),c=uldChg(u,d);return `<div class="kv m2f"><span>Revenue (Module 2)</span><span><b>${money(rv)}</b> · ${esc(M2.cur)} ${fmt(c?rv/c:0,2)} per chargeable kg</span></div>`})():''}
    <div style="margin-top:12px">${awbs.map(s=>{const it=u.items.find(i=>i.s===s),ch=charge(s,u);return `<div class="awb"><span class="sw" style="background:${colorOf(s.awb)}"></span><div style="min-width:0"><b style="font-family:var(--mono);font-size:12px">${esc(s.awb)}</b> · ${esc(s.nat)}<br><span class="note">${it.p}/${s.pcs} pcs · ${fmt(s.wt/s.pcs*it.p)} kg${s.shc.length?' · '+s.shc.map(c=>`<span class="chip">${esc(c)}</span>`).join(''):''}${s.dg?`<span class="chip dg">DG ${esc(s.dg)} ${esc(s.un)}</span>`:''}</span></div><span class="note" title="Charge basis: ${esc(ch.why)}" style="text-align:right">charge<br><b>${fmt(ch.kg)}</b></span></div>`}).join('')}</div>
    ${mergeLine(u)}
