@@ -29,7 +29,7 @@
   /* ---------- tools: key, group, name, text, CSS selector, where it lives (step 1/2, more = More tools, rules) ---------- */
   var TOOLS = [
     ["aircraft", "Step 1 · Build ULDs", "Aircraft list", "Choose the aircraft for the flight. The build is done again when you change it.", "#acSel", ""],
-    ["add", "Step 1 · Build ULDs", "Add Cargo", "Type one shipment: pieces, weight and size per piece are needed. The AWB number is optional. “+ More” opens handling codes, overhang, own ULD and centre load. On a freighter with a main and a lower deck, Deck chooses where the shipment is built: Auto (AdeyIQ chooses), Main deck or Lower deck.", "#addToggle", "1"],
+    ["add", "Step 1 · Build ULDs", "Add Cargo", "Type one shipment: pieces, weight and size per piece are needed. The AWB number is optional. If the AWB has pieces of other sizes, press “＋ Add another size” and type pieces and L × W × H for each: the weight is the AWB total, shared by volume (or give every other size its own weight). “+ More” opens handling codes, overhang, own ULD and centre load. On a freighter with a main and a lower deck, Deck chooses where the shipment is built: Auto (AdeyIQ chooses), Main deck or Lower deck.", "#addToggle", "1"],
     ["import", "Step 1 · Build ULDs", "Import Manifest / CSV", "Read an Excel (.xlsx, .xls) or CSV file, up to 10 MB. AdeyIQ looks for pieces, weight and sizes even when column names differ, then shows what it used and what it skipped.", "#upBtn", "1"],
     ["template", "Step 1 · Build ULDs", "Cargo template", "An Excel or CSV file to fill in and import. Required columns are marked with *.", "#tplBtn", "1 more"],
     ["sample", "Step 1 · Build ULDs", "Try sample cargo", "Adds example shipments so you can look around safely.", "#sampleBtn", "1"],
