@@ -332,6 +332,32 @@ console.log("\nLower-deck overhang: up to 400 cm on a lower-deck PMC with a spac
   await js("localStorage.removeItem('adeyiq-ships')");
 }
 
+console.log("\nAdd Cargo: several sizes under one AWB");
+{
+  await go("/build");
+  await js("localStorage.removeItem('adeyiq-ships')");
+  await go("/build");
+  await js("document.getElementById('addPanel').hidden&&document.getElementById('addToggle').click()");
+  const set = (id, v) => `(()=>{const e=document.getElementById('${id}');e.value='${v}';e.dispatchEvent(new Event('input'))})();`;
+  await js(set("sAwb", "000-12345675") + set("sNat", "Machine parts") + set("sPcs", "2") + set("sWt", "1000") + set("sL", "120") + set("sW", "80") + set("sH", "60"));
+  await js("document.getElementById('addSize').click()");
+  await js("(()=>{const r=document.querySelector('#sizes .szrow');const v={p:1,l:300,w:100,h:80};for(const k in v){r.querySelector('[data-k=\"'+k+'\"]').value=v[k]}})()");
+  check((await js("document.getElementById('sizeHint').textContent")).startsWith("2 sizes under this AWB"), "the form explains how the weight is shared");
+  await js("document.getElementById('fSubmit').click()"); await sleep(700);
+  const st = JSON.parse(await js("JSON.stringify(JSON.parse(localStorage.getItem('adeyiq-ships')).map(s=>[s.awb,s.pcs,s.l,s.w,s.h,s.wt]))"));
+  check(st.length === 2 && st.every((x) => x[0] === "000-12345675") && JSON.stringify(st.map((x) => x.slice(1, 5))) === JSON.stringify([[2, 120, 80, 60], [1, 300, 100, 80]]) && Math.abs(st[0][5] + st[1][5] - 1000) < 0.2 && Math.abs(st[0][5] - 324.3) < 0.2,
+    "one AWB with two sizes becomes two lines, the 1,000 kg shared by volume: " + JSON.stringify(st));
+  check(await js("document.getElementById('sizes').childElementCount===0"), "the extra size rows are cleared after Add");
+  // every other size with its own weight: the form weight is the first size's
+  await js(set("sAwb", "000-12345686") + set("sPcs", "1") + set("sWt", "500") + set("sL", "100") + set("sW", "80") + set("sH", "60"));
+  await js("document.getElementById('addSize').click()");
+  await js("(()=>{const r=document.querySelector('#sizes .szrow');const v={p:3,l:60,w:40,h:40,wt:90};for(const k in v){r.querySelector('[data-k=\"'+k+'\"]').value=v[k]}})()");
+  await js("document.getElementById('fSubmit').click()"); await sleep(700);
+  const st2 = JSON.parse(await js("JSON.stringify(JSON.parse(localStorage.getItem('adeyiq-ships')).filter(s=>s.awb==='000-12345686').map(s=>[s.pcs,s.wt]))"));
+  check(JSON.stringify(st2) === JSON.stringify([[1, 500], [3, 90]]), "with a weight on every other size, each size keeps its own weight: " + JSON.stringify(st2));
+  await js("localStorage.removeItem('adeyiq-ships')");
+}
+
 console.log("\nHelp and glossary");
 {
   const isOpen = () => js("!!(document.getElementById('adqHelp')||{}).open");

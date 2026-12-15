@@ -86,6 +86,7 @@ input:focus-visible,select:focus-visible,button:focus-visible,a:focus-visible,#i
 .form label{display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:600;color:var(--muted);min-width:0}
 .span2{grid-column:span 2}.full{grid-column:1/-1}
 .dims{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.szrow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) auto;gap:6px;margin-top:6px;align-items:center}.szrow b{font-size:12px;font-weight:600;grid-column:1/-1;color:var(--muted)}
 .err{color:var(--bad);font-size:12px}
 .note{font-size:12px;color:var(--muted)}
 .payrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px;font-size:13px}.payrow label{font-weight:600}.payrow input{width:130px}
@@ -335,6 +336,7 @@ body:not(.hubon) .hubf{display:none!important}
         <label>Pieces<input id="sPcs" type="number" min="1" value="1"></label>
         <label class="span2">Weight kg<span style="display:flex;gap:6px"><input id="sWt" type="number" min="0" step="0.1" placeholder="1450"><select id="sWtMode" aria-label="Weight entered as" style="width:auto;flex:none"><option value="t">Total</option><option value="p">Per piece</option></select></span><span class="note" id="wtHint" style="font-weight:400;min-height:16px"></span></label>
         <label class="span2">Dimensions per piece (cm)<div class="dims"><input id="sL" type="number" min="1" placeholder="L" aria-label="Length cm"><input id="sW" type="number" min="1" placeholder="W" aria-label="Width cm"><input id="sH" type="number" min="1" placeholder="H" aria-label="Height cm"></div></label>
+        <div class="full" id="sizesBox"><div id="sizes"></div><button class="btn link" id="addSize" type="button" title="The same AWB has pieces of other sizes: add each size with its pieces">＋ Add another size (same AWB)</button> <span class="note" id="sizeHint"></span></div>
         <label>DG class<select id="sDg"></select></label>
         <label>UN no.<input id="sUn" placeholder="UN1263" maxlength="6"></label>
         <label title="Subsidiary hazard classes, e.g. 5.1 for UN2031">Sub. hazard<input id="sSub" placeholder="5.1" maxlength="16"></label>
@@ -1870,7 +1872,33 @@ $('listToggle').onclick=()=>panel('listPanel',$('listPanel').hidden);
 $('engToggle').onclick=()=>panel('engPanel',$('engPanel').hidden);
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>panel(b.dataset.close,false));
 $('moreBtn').onclick=()=>{const m=$('more'),o=m.hidden;m.hidden=!o;$('moreBtn').setAttribute('aria-expanded',String(o));$('moreBtn').textContent=o?'− Less':'+ More'};
-$('f').addEventListener('submit',e=>{e.preventDefault();const s=mk({awb:$('sAwb').value.trim(),pcs:+$('sPcs').value,l:+$('sL').value,w:+$('sW').value,h:+$('sH').value,wt:wtFromForm(),nat:$('sNat').value.trim(),shc:$('sShc').value,dg:$('sDg').value,sub:$('sSub').value,un:$('sUn').value.trim(),excl:$('sExcl').checked,ohg:+$('sOhg').value,pin:$('sPin').value,cl:$('sCl').checked,deck:$('sDeck').value,rate:$('sRate').value,prio:$('sPrio').value,org:$('sOrg').value,dst:$('sDst').value,inb:$('sInb').value,rdy:$('sRdy').value,st:$('sSt').value,thr:$('sThr').checked});
+/* more sizes under one AWB: each row has pieces and L × W × H, and may have its own weight */
+const szRows=()=>[...$('sizes').querySelectorAll('.szrow')].map(r=>{const v=k=>+r.querySelector('[data-k="'+k+'"]').value||0;return{p:Math.round(v('p')),l:v('l'),w:v('w'),h:v('h'),wt:v('wt')}});
+function szHint(){const n=$('sizes').childElementCount;$('sizeHint').textContent=n?`${n+1} sizes under this AWB. Weight above: the AWB total, shared by volume between sizes without their own weight (or the first size's weight when every other size has one).`:''}
+function szAdd(){const r=document.createElement('div');r.className='szrow';const n=$('sizes').childElementCount+2;
+  r.innerHTML=`<b>Size ${n}</b><input type="number" min="1" placeholder="Pcs" aria-label="Pieces, size ${n}" data-k="p"><input type="number" min="1" placeholder="L" aria-label="Length cm, size ${n}" data-k="l"><input type="number" min="1" placeholder="W" aria-label="Width cm, size ${n}" data-k="w"><input type="number" min="1" placeholder="H" aria-label="Height cm, size ${n}" data-k="h"><input type="number" min="0" step="0.1" placeholder="kg (optional)" aria-label="Weight kg, size ${n} (optional)" data-k="wt"><button class="x" type="button" data-szdel aria-label="Remove size ${n}">×</button>`;
+  $('sizes').appendChild(r);szHint();r.querySelector('input').focus()}
+function szClear(){$('sizes').innerHTML='';szHint()}
+$('addSize').onclick=szAdd;
+$('sizes').addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-szdel]');if(!b)return;b.closest('.szrow').remove();[...$('sizes').children].forEach((r,i)=>{r.querySelector('b').textContent='Size '+(i+2)});szHint()});
+/* weights per size: every extra size has a weight → the form weight is the first size's; else the form weight is the AWB total,
+   and what is left after the sizes with a weight is shared by volume between the others */
+function szWeights(main,extra,total,perPiece){const lines=[main,...extra];
+  if(extra.every(x=>x.wt>0)){main.wt=total;return null}
+  if(perPiece)return'with several sizes, enter the weight as Total for the AWB, or a weight on every other size';
+  const known=extra.reduce((a,x)=>a+(x.wt>0?x.wt:0),0),rest=total-known,open=lines.filter(x=>!(x.wt>0)&&x!==main||x===main),V=open.reduce((a,x)=>a+x.p*x.l*x.w*x.h,0);
+  if(!(rest>0))return'the weights of the other sizes add up to the AWB total or more: enter the AWB total above';
+  let left=rest;open.forEach((x,j)=>{const w=j===open.length-1?Math.round(left*10)/10:Math.round((V?rest*x.p*x.l*x.w*x.h/V:rest/open.length)*10)/10;x.wt=w;left-=w});return null}
+$('f').addEventListener('submit',e=>{e.preventDefault();const extra=editId?[]:szRows();
+  if(extra.length){const base={awb:$('sAwb').value.trim(),nat:$('sNat').value.trim(),shc:$('sShc').value,dg:$('sDg').value,sub:$('sSub').value,un:$('sUn').value.trim(),excl:$('sExcl').checked,ohg:+$('sOhg').value,pin:$('sPin').value,cl:$('sCl').checked,deck:$('sDeck').value,rate:$('sRate').value,prio:$('sPrio').value,org:$('sOrg').value,dst:$('sDst').value,inb:$('sInb').value,rdy:$('sRdy').value,st:$('sSt').value,thr:$('sThr').checked};
+    const main={p:Math.max(1,Math.round(+$('sPcs').value||1)),l:+$('sL').value,w:+$('sW').value,h:+$('sH').value,wt:0};
+    if(extra.some(x=>!(x.p>0&&x.l>0&&x.w>0&&x.h>0))){$('sErr').textContent='Every size needs pieces and L × W × H';return}
+    const we=szWeights(main,extra,wtFromForm(),$('sWtMode').value==='p');if(we){$('sErr').textContent=we.charAt(0).toUpperCase()+we.slice(1);return}
+    if(!base.awb)base.awb=nextNoAwb();const list=[main,...extra].map(x=>mk({...base,pcs:x.p,l:x.l,w:x.w,h:x.h,wt:x.wt}));
+    for(const s of list){const er=validate(s);if(er){$('sErr').textContent=er.charAt(0).toUpperCase()+er.slice(1);return}}$('sErr').textContent='';
+    const pin=$('sPin').value;addShips(list);$('f').reset();szClear();$('sPcs').value=1;$('sOhg').value=0;$('sPin').innerHTML=pinOptions(pin);wtHint();$('sAwb').focus();
+    toast(`${base.awb} added: ${list.length} sizes, ${list.reduce((a,s)=>a+s.pcs,0)} pcs, ${fmt(list.reduce((a,s)=>a+s.wt,0),1)} kg`);return}
+  const s=mk({awb:$('sAwb').value.trim(),pcs:+$('sPcs').value,l:+$('sL').value,w:+$('sW').value,h:+$('sH').value,wt:wtFromForm(),nat:$('sNat').value.trim(),shc:$('sShc').value,dg:$('sDg').value,sub:$('sSub').value,un:$('sUn').value.trim(),excl:$('sExcl').checked,ohg:+$('sOhg').value,pin:$('sPin').value,cl:$('sCl').checked,deck:$('sDeck').value,rate:$('sRate').value,prio:$('sPrio').value,org:$('sOrg').value,dst:$('sDst').value,inb:$('sInb').value,rdy:$('sRdy').value,st:$('sSt').value,thr:$('sThr').checked});
   const er=validate(s);if(er){$('sErr').textContent=er.charAt(0).toUpperCase()+er.slice(1);return}$('sErr').textContent='';
   if(editId){const old=ships.find(x=>x.id===editId);if(old){if(!s.awb)s.awb=/^No AWB \d+$/.test(old.awb)?old.awb:nextNoAwb();const{id:_i,at:_a,...patch}=s;updateShip(old.id,patch);report('Shipments!A1',[shipRow(old,'edited')]);toast(`${s.awb} updated`)}endEdit();panel('addPanel',false);return}
   if(!s.awb)s.awb=nextNoAwb();const pin=$('sPin').value;addShips([s]);$('f').reset();$('sPcs').value=1;$('sOhg').value=0;$('sPin').innerHTML=pinOptions(pin);wtHint();$('sAwb').focus();toast(`${s.awb} added${pin?' · placed by hand':''}`)});
@@ -1881,14 +1909,14 @@ function wtHint(){const v=+$('sWt').value||0,p=Math.max(1,Math.round(+$('sPcs').
 ['sWt','sPcs'].forEach(k=>$(k).addEventListener('input',wtHint));$('sWtMode').addEventListener('change',wtHint);
 /* edit a shipment: the Add cargo form opens with its values; Save changes rebuilds the ULDs */
 let editId=null;
-function startEdit(id){const s=ships.find(x=>x.id===id);if(!s)return;editId=id;panel('addPanel',true);
+function startEdit(id){const s=ships.find(x=>x.id===id);if(!s)return;editId=id;$('sizesBox').hidden=true;szClear();panel('addPanel',true);
   $('addTitle').textContent='Edit cargo · '+s.awb;$('fSubmit').textContent='Save changes';$('editCancel').hidden=false;$('sErr').textContent='';
   $('sAwb').value=/^No AWB \d+$/.test(s.awb)?'':s.awb;$('sNat').value=s.nat;$('sPcs').value=s.pcs;$('sWtMode').value='t';$('sWt').value=s.wt;
   $('sL').value=s.l;$('sW').value=s.w;$('sH').value=s.h;$('sDg').value=s.dg;$('sSub').value=(s.sub||[]).join(', ');$('sUn').value=s.un;$('sShc').value=s.shc.join(', ');$('sOhg').value=s.ohg;$('sExcl').checked=s.excl;$('sCl').checked=!!s.cl;
   $('sPin').innerHTML=pinOptions(s.pin);$('sPin').value=s.pin;$('sDeck').value=s.deck||'';$('sRate').value=s.rate||'';$('sPrio').value=s.prio||'';$('sOrg').value=s.org||'';$('sDst').value=s.dst||'';$('sInb').value=s.inb||'';$('sRdy').value=s.rdy||'';$('sSt').value=s.st||'';$('sThr').checked=!!s.thr;
   if(s.shc.length||s.ohg||s.excl||s.cl){$('more').hidden=false;$('moreBtn').setAttribute('aria-expanded','true');$('moreBtn').textContent='− Less'}
   wtHint();setTimeout(()=>{$('sNat').focus();$('addPanel').scrollIntoView({block:'nearest',behavior:RM?'auto':'smooth'})},80)}
-function endEdit(){editId=null;$('addTitle').textContent='Add cargo';$('fSubmit').textContent='Add';$('editCancel').hidden=true;$('f').reset();$('sPcs').value=1;$('sOhg').value=0;$('sWtMode').value='t';wtHint()}
+function endEdit(){editId=null;$('sizesBox').hidden=false;szClear();$('addTitle').textContent='Add cargo';$('fSubmit').textContent='Add';$('editCancel').hidden=true;$('f').reset();$('sPcs').value=1;$('sOhg').value=0;$('sWtMode').value='t';wtHint()}
 $('editCancel').onclick=()=>endEdit();
 $('upBtn').onclick=()=>$('file').click();
 /* Excel is read in a background worker that is stopped after 15 s: a malformed or hostile file cannot freeze the page */
