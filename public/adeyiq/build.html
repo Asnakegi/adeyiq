@@ -565,7 +565,8 @@ const AC=[
 ];
 const GROUPS={belly:'Wide-body (belly)',narrow:'Narrow-body',freighter:'Freighter'};
 $('acSel').innerHTML=Object.entries(GROUPS).map(([g,t])=>`<optgroup label="${t}">${AC.filter(a=>a.g===g).map(a=>`<option value="${a.id}">${a.name}</option>`).join('')}</optgroup>`).join('');
-$('acSel').value='B787-9';
+/* the aircraft chosen last time in this browser (B787-9 the first time) */
+$('acSel').value='B787-9';try{const a=localStorage.getItem('adeyiq-ac');if(a&&AC.some(x=>x.id===a))$('acSel').value=a}catch(e){}
 const acNow=()=>AC.find(a=>a.id===$('acSel').value);
 
 /* ---------- state ---------- */
@@ -1432,7 +1433,7 @@ function m2Draw(){const el=$('m2Sum');if(!el)return;const fe=$('m2Free');if(fe)f
   el.innerHTML=m.rated?`${m.pr?`Revenue on this ${M2.leg==='in'?'first leg (to the hub)':'onward leg (from the hub)'}, prorated by distance`:'Revenue planned to fly'} <b>${money(m.fRev)}</b>${m.fSur>0.5?` (freight ${money(m.fFr)} + surcharges ${money(m.fSur)})`:''}${m.left>0.5?` · left behind <b>${money(m.left)}</b>`:''}${m.below?` · <b>${m.below}</b> shipment${m.below>1?'s':''} below the ${esc(M2.cur)} ${fmt(M2.floor,2)} floor`:''} · yield <b>${esc(M2.cur)} ${fmt(m.fChg?m.fRev/m.fChg:0,2)}</b> per chargeable kg${M2.cost>0?` · leg cost ${money(m.cost)} · contribution <b>${money(m.fRev-m.cost)}</b>`:''}${m.unk?` · ${m.unk} through shipment${m.unk>1?'s':''} without a distance count 100%: type it under Proration`:''} · ${m.rated} of ${m.n} shipments have a rate${m.rated<m.n?' (the others count as 0)':''}.${m2Cmp()?`<br><span id="m2Cmp">${m2Cmp()}</span>`:''}`
     :'No rates yet: add a rate per chargeable kg to your shipments to see the revenue.'}
 function render(){learnDraw();
-  const ac=acNow();$("specAc").textContent=ac.id;document.body.classList.toggle('decks',twoDecks(ac));
+  const ac=acNow();$("specAc").textContent=ac.id;try{localStorage.setItem('adeyiq-ac',ac.id)}catch(e){}document.body.classList.toggle('decks',twoDecks(ac));
   m2Draw();hubDraw();
   const cg=cargoOf();$('cargoN').textContent=cg.length?`${cg.length} · ${fmt(cg.reduce((s,x)=>s+x.wt,0))} kg`:'';
   $('cargo').innerHTML=cg.length?cg.map(s=>{const c=category(s),u=uldOf(s),off=build&&build.offload.find(o=>o.uld?o.uld.items.some(i=>i.s===s):o.s===s);

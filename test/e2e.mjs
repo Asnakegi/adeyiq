@@ -378,6 +378,15 @@ console.log("\nAdd Cargo: several sizes under one AWB");
   await js("localStorage.removeItem('adeyiq-ships')");
 }
 
+console.log("\nThe chosen aircraft is remembered");
+{
+  await go("/build");
+  await js("(async()=>{const s=document.getElementById('acSel');s.value='B777F';s.dispatchEvent(new Event('change',{bubbles:true}));await new Promise(r=>setTimeout(r,400))})()");
+  await go("/build");
+  check((await js("document.getElementById('acSel').value")) === "B777F", "after a reload the builder opens on the aircraft chosen last (777F)");
+  await js("(async()=>{const s=document.getElementById('acSel');s.value='B787-9';s.dispatchEvent(new Event('change',{bubbles:true}));await new Promise(r=>setTimeout(r,400))})()");
+}
+
 console.log("\nHelp and glossary");
 {
   const isOpen = () => js("!!(document.getElementById('adqHelp')||{}).open");
