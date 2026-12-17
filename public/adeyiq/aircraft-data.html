@@ -5,69 +5,42 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>AdeyIQ Aircraft & ULD data</title>
 <meta name="description" content="Doors, holds, contours, ULDs, engines and landing gear for active commercial aircraft.">
-<meta name="theme-color" content="#06080D">
-<link rel="icon" href="/favicon.ico" sizes="any">
-<link rel="icon" href="/adeyiq/img/icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/adeyiq/img/apple-touch-icon.png">
+<link rel="icon" href="/favicon.ico">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
-<link rel="stylesheet" href="/adeyiq/site.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
-/* Reference page: aircraft table grouped by type, ULD and contour table, engines and gear, sources and status per row. */
-.cards{display:flex;flex-direction:column;gap:20px;padding-bottom:96px}
-.card{border:1px solid var(--line);border-radius:var(--r-lg);background:var(--panel);padding:clamp(18px,2.4vw,28px)}
-.card h2{font-size:22px;letter-spacing:-.02em;margin:0 0 10px}
-.card .note{margin:0 0 16px}
-table{width:100%;border-collapse:collapse;font-size:13.5px}
-th,td{text-align:left;padding:11px 12px;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:top;color:var(--fg-2)}
-th{font-size:11.5px;color:var(--dim);font-weight:500;text-transform:uppercase;letter-spacing:.06em}
-td b{color:var(--fg);font-weight:500}
-tbody tr:hover td{background:rgba(255,255,255,.02)}
-td.num,th.num{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
-td.mono{font-family:var(--mono);font-size:13px}
-tr.g td{color:var(--dim);font-family:var(--mono);font-size:11.5px;text-transform:uppercase;letter-spacing:.08em;padding-top:22px;border-bottom-color:var(--line-2)}
-td a{color:var(--link);text-decoration:none}td a:hover{text-decoration:underline}
-.b{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
-.b::before{content:"";width:6px;height:6px;border-radius:50%}
-.b.v{color:var(--ok)}.b.v::before{background:var(--ok)}
-.b.u{color:var(--accent)}.b.u::before{background:var(--accent)}
-.tbl{overflow-x:auto;-webkit-overflow-scrolling:touch}
+/* Layout: reference page — aircraft table grouped by type, ULD and contour table, sources and status per row. */
+:root{--bg:#F6F9FC;--panel:#FFFFFF;--panel2:#F0F4F8;--line:#E3E8EE;--fg:#0A2540;--muted:#425466;--accent:#FFD21F;--accent-ink:#0A2540;--link:#635BFF;--ok:#0E8A5F;--ok-bg:rgba(14,138,95,.10);--warn:#B26B00;--warn-bg:rgba(245,165,36,.16);
+  --display:"Barlow Condensed","Arial Narrow",Arial,sans-serif;--body:"IBM Plex Sans",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace;color-scheme:light}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#0A2540;--panel:#0F2F50;--panel2:#16395E;--line:#25496F;--fg:#F6F9FC;--muted:#ADBDCC;--link:#A29BFF;--ok:#3ECF8E;--ok-bg:rgba(62,207,142,.14);--warn:#FFB547;--warn-bg:rgba(255,181,71,.16);color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0A2540;--panel:#0F2F50;--panel2:#16395E;--line:#25496F;--fg:#F6F9FC;--muted:#ADBDCC;--link:#A29BFF;--ok:#3ECF8E;--ok-bg:rgba(62,207,142,.14);--warn:#FFB547;--warn-bg:rgba(255,181,71,.16);color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:14px;line-height:1.5;margin:0;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:18px 40px}
+.wrap{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.logo{width:36px;height:36px;border-radius:9px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-family:var(--display);font-weight:600;font-size:22px}
+h1{font-family:var(--display);font-weight:600;font-size:clamp(26px,3.4vw,34px);margin:0;line-height:1}
+h2{font-family:var(--display);font-weight:600;font-size:22px;margin:0 0 8px}
+.sub{color:var(--muted);font-size:13px}
+a{color:var(--link)}
+.back{margin-left:auto;font-weight:600;text-decoration:none;border:1px solid var(--line);background:var(--panel);padding:8px 14px;border-radius:10px;color:var(--fg)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:0 2px 5px -1px rgba(50,50,93,.08)}
+.tbl{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:8px 9px;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:top}
+th{font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em;background:var(--panel2)}
+td.num{text-align:right;font-family:var(--mono)}
+td.mono{font-family:var(--mono)}
+tr.g td{background:var(--panel2);font-weight:600;font-family:var(--display);font-size:16px}
+.b{font-size:11px;padding:1px 7px;border-radius:5px;font-weight:600}.b.v{background:var(--ok-bg);color:var(--ok)}.b.u{background:var(--warn-bg);color:var(--warn)}
+.note{font-size:13px;color:var(--muted);max-width:90ch}
 </style>
 </head>
 <body>
-<a class="skip" href="#main">Skip to content</a>
-<header class="nav" id="nav">
-  <div class="wrap">
-    <a class="mark" href="/" aria-label="AdeyIQ home"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4.5 26.5h23V7.5H13.5l-9 8z" fill="none" stroke="#FFD21F" stroke-width="2.2" stroke-linejoin="round"/><circle cx="17" cy="17.5" r="3.6" fill="#F5A524"/></svg>AdeyIQ</a>
-    <nav class="navlinks" aria-label="Main">
-      <a href="/#product">Product</a>
-      <a href="/#solutions">Solutions</a>
-      <a href="/aircraft-data" aria-current="page">Aircraft Data</a>
-      <a href="/#about">About</a>
-    </nav>
-    <div class="navend">
-      <button class="adqh hide-m" type="button" data-help><i aria-hidden="true">?</i>Help</button>
-      <a class="btn sm hide-m" href="/#demo">Book a Demo</a>
-      <a class="btn sm pri" href="/build"><span class="long">Start Building</span><span class="short">Start</span></a>
-      <button class="menu" type="button" id="menuBtn" aria-expanded="false" aria-controls="mpanel" aria-label="Menu">
-        <svg class="b" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h14M3 14h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-        <svg class="x" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-      </button>
-    </div>
-  </div>
-  <div class="mpanel" id="mpanel" hidden>
-    <a href="/#product">Product <span aria-hidden="true">→</span></a>
-    <a href="/#solutions">Solutions <span aria-hidden="true">→</span></a>
-    <a href="/aircraft-data">Aircraft Data <span aria-hidden="true">→</span></a>
-    <a href="/#about">About <span aria-hidden="true">→</span></a>
-    <button class="nl" type="button" data-help>Help and glossary <span aria-hidden="true">?</span></button>
-    <div class="row"><a class="btn" href="/#demo">Book a Demo</a><a class="btn pri" href="/build">Start Building</a></div>
-  </div>
-</header>
-<main id="main" class="wrap">
-<div class="page-head"><p class="eyebrow">Reference</p><h1 class="h-lg" style="margin-top:18px">Aircraft &amp; ULD data</h1><p class="lead">Doors, holds, contours, ULDs, engines and landing gear for active commercial aircraft. The Cargo Builder uses the same figures.</p><div class="ctas" style="display:flex;gap:10px;margin-top:26px;flex-wrap:wrap"><a class="btn pri" href="/build">Open Cargo Builder <span class="ar" aria-hidden="true">→</span></a><a class="btn" href="/#aircraft">Explore aircraft visually</a></div></div>
-<div class="cards">
+
+<div class="wrap">
+<header><a class="logo" href="/" aria-label="AdeyIQ home" style="text-decoration:none">A</a><div><h1>Aircraft &amp; ULD data</h1><div class="sub">AdeyIQ reference · doors, holds, contours and ULDs for active commercial aircraft</div></div><a class="back" href="/build">Open Cargo Builder →</a><button class="adqh" type="button" data-help><i aria-hidden="true">?</i>Help</button></header>
 <div class="card">
   <h2>Aircraft</h2>
   <p class="note"><span class="b v">Sourced</span> has a public source. <span class="b u">Verify</span> is a working value to confirm in the manufacturer's airport-planning document (ACAPS). Position, zonal floor and balance limits are not public; they come from each airline's weight-and-balance manual.</p>
@@ -89,7 +62,6 @@ td a{color:var(--link);text-decoration:none}td a:hover{text-decoration:underline
   <div class="tbl"><table><thead><tr><th>Gear</th><th>Used on</th><th>Shipping L × W × H cm (rough)</th><th class="num">Shipping kg (rough)</th></tr></thead><tbody id="gear"></tbody></table></div>
 </div>
 </div>
-</main>
 <script>
 const AC=[
  ['Wide-body (belly)'],
@@ -146,18 +118,7 @@ document.getElementById('gear').innerHTML=GEAR.map(g=>`<tr><td><b>${g.name}</b><
 
 <script defer src="/adeyiq/help.js"></script>
 <script defer src="/adeyiq/track.js"></script>
-<footer class="foot">
-  <div class="wrap">
-    <div class="grid">
-      <div><a class="mark" href="/" aria-label="AdeyIQ home"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4.5 26.5h23V7.5H13.5l-9 8z" fill="none" stroke="#FFD21F" stroke-width="2.2" stroke-linejoin="round"/><circle cx="17" cy="17.5" r="3.6" fill="#F5A524"/></svg>AdeyIQ</a><p style="margin-top:14px;max-width:36ch">Cargo planning for airlines and handlers.</p></div>
-      <div><h4>Product</h4><ul><li><a href="/build">Cargo Builder</a></li><li><a href="/hold-view">Hold view</a></li><li><a href="/aircraft-data">Aircraft data</a></li></ul></div>
-      <div><h4>Company</h4><ul><li><a href="/#about">About</a></li><li><a href="/#contact">Contact</a></li><li><a href="/#demo">Book a Demo</a></li></ul></div>
-      <div><h4>Resources</h4><ul><li><button class="fl" type="button" data-help>Help and glossary</button></li><li><a href="/privacy">Privacy</a></li></ul></div>
-    </div>
-    <p class="legal">AdeyIQ is a planning aid, not a load sheet. It does not replace your airline's weight-and-balance system, loading manual or dangerous-goods acceptance checks.</p>
-  </div>
-</footer>
-<script defer src="/adeyiq/site.js"></script>
+<p style="text-align:center;font-size:13px;margin:24px 16px"><a href="/privacy" style="color:inherit">Privacy</a></p>
 <script defer src="/_vercel/insights/script.js"></script>
 </body>
 </html>
