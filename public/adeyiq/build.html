@@ -995,7 +995,11 @@ function buildUlds(capLow){const ships=cargoOf();LDO=new Set();
       if(pax&&isCAO(s)){offload.push({s,why:`Cargo Aircraft Only (${s.un||'CAO'}): IATA DGR does not allow it on a passenger aircraft. Book it on a freighter`});return false}return true});
     if(!list.length)return;
     let t;if(kind==='AKE')t=g==='narrow'?(ac.akh?'AKH':null):'AKE';
-    else if(g==='narrow')t=null;else if(g==='belly')t='PMCL';else{const MT=mainTypes(ac),mh=Math.max(...list.map(s=>s.h));t=list.some(longPiece)?(ac.noPGA?null:'PGA'):(MT.find(x=>ULD[x].h>=mh)||MT[MT.length-1])}
+    else if(g==='narrow')t=null;else if(g==='belly')t='PMCL';
+    /* freighter: a hand-placed pallet whose cargo is all set to Lower deck is a lower-deck PMC; otherwise the first main-deck
+       contour that takes all its pieces (so 9 stacked 132 cm skids get the 300 cm contour, not the 244 cm one) */
+    else if(twoDecks(ac)&&list.every(s=>s.deck==='lower'))t='PMCL';
+    else{const MT=mainTypes(ac),mh=Math.max(...list.map(s=>s.h)),items=list.map(s=>({s,p:s.pcs}));t=list.some(longPiece)?(ac.noPGA?null:'PGA'):(MT.find(x=>ULD[x].h>=mh&&packFast(x,items).notShown===0)||MT.find(x=>ULD[x].h>=mh)||MT[MT.length-1])}
     if(kind==='AKE'&&g==='freighter'&&!ac.low)t=null;
     /* the aircraft has no ULD of the chosen kind: AdeyIQ places the cargo automatically instead of offloading it */
     if(!t){list.forEach(s=>autoFallback.add(s));manualWarn.push(`${kind==='AKE'?'Manual container':'Manual pallet'} ${num}: the ${ac.name} has no ${kind==='AKE'?'containers':'pallets'}, so AdeyIQ placed this cargo automatically`);return}
