@@ -1181,9 +1181,15 @@ function packUld(u){if(u.ldo)return ldoPack(u);const key=u.type+'|'+u.items.map(
 /* packing results remembered across builds (same ULD type and same pieces → same answer) */
 const PKMEMO=new Map();
 function packFast(type,items,ohg){const key=type+"|"+(ohg||0)+"|"+items.map(i=>i.s.id+":"+i.s.l+"x"+i.s.w+"x"+i.s.h+":"+i.p).sort().join(",");let r=PKMEMO.get(key);if(!r){r=packItems(type,items,ohg);if(PKMEMO.size>3000)PKMEMO.clear();PKMEMO.set(key,r)}return r}
-function packItems(type,itemsIn,ohgFlag){
+/* length and width as typed must not matter: pack the pieces as typed and turned the way more of each fits across the base
+   (100×120 and 120×100 skids both give 3 × 2 = 6 on a 318×244 cm PMC), and keep the better result (more pieces, then lower) */
+const turnPc=(T,l,w)=>Math.floor(T.W/w)*Math.floor(T.Dp/l)>Math.floor(T.W/l)*Math.floor(T.Dp/w)?[w,l]:[l,w];
+function packItems(type,itemsIn,ohgFlag){const T=ULD[type],a=packOnce(type,itemsIn,ohgFlag,false);
+  if(!itemsIn.some(i=>turnPc(T,i.s.l,i.s.w)[0]!==i.s.l))return a;const b=packOnce(type,itemsIn,ohgFlag,true);
+  return b.notShown<a.notShown||(b.notShown===a.notShown&&b.top<a.top-1e-6)?b:a}
+function packOnce(type,itemsIn,ohgFlag,turned){
   const T=ULD[type],u={type,items:itemsIn,ohg:ohgFlag};
-  let pcs=[];u.items.forEach(i=>{for(let k=0;k<i.p;k++)pcs.push({s:i.s,l:i.s.l,w:i.s.w,h:Math.min(i.s.h,T.H),kg:i.s.wt/i.s.pcs})});
+  let pcs=[];u.items.forEach(i=>{const[l,w]=turned?turnPc(T,i.s.l,i.s.w):[i.s.l,i.s.w];for(let k=0;k<i.p;k++)pcs.push({s:i.s,l,w,h:Math.min(i.s.h,T.H),kg:i.s.wt/i.s.pcs})});
   /* Support-aware packing: every box rests on the base or on boxes below it (at least 85% of its footprint supported),
      inside the contour, filling the lowest, rearmost, leftmost free spot first. No floating boxes, no hidden holes. */
   const total=pcs.length;

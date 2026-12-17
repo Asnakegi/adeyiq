@@ -825,3 +825,17 @@ test("777F, 72 t of 132 cm skids: lower-deck pallets capped at the 10 lower posi
   assert.ok(b.ulds.some((u) => u.type === "PMC7" && packItems("PMC7", u.items).top > 200), "main-deck pallets stacked above 2 m");
   assert.ok(p.index >= setting("rIdxF") && p.index <= setting("rIdxA"), `balance index ${p.index.toFixed(1)} inside the limits`);
 });
+
+// ---------- length and width as typed do not change the build ----------
+test("length and width order: 120x100 and 100x120 skids pack the same on every pallet and build the same flight", () => {
+  for (const [a, b, h] of [[120, 100, 132], [122, 102, 122], [150, 80, 60]]) for (const t of ["PMCL", "PMC6", "PMC7", "AKE"]) {
+    const n = (l, w) => 12 - packItems(t, [{ s: { id: "o", l, w, h, wt: 1200, pcs: 12 }, p: 12 }]).notShown;
+    assert.equal(n(a, b), n(b, a), `${a}x${b}x${h} on ${t}`);
+  }
+  assert.equal(12 - packItems("PMCL", [{ s: { id: "o", l: 120, w: 100, h: 132, wt: 1200, pcs: 12 }, p: 12 }]).notShown, 6, "3 x 2 skids on a lower-deck PMC either way");
+  const fl = (sw) => planRun("B777F", [[200, 51003.3, 132], [6, 1669.2, 144], [20, 4917.7, 132]].map(([pcs, wt, h], i) => ({ id: "w" + i, awb: "000-1234567" + i, nat: "Skids", pcs, wt, l: sw ? 100 : 120, w: sw ? 120 : 100, h })));
+  const A = fl(false), B = fl(true);
+  assert.equal(A.b.ulds.length, B.b.ulds.length, "same number of ULDs");
+  assert.equal(A.b.offload.length, B.b.offload.length, "same left behind");
+  assert.equal(Math.round(A.p.onBoard), Math.round(B.p.onBoard), "same weight on board");
+});
