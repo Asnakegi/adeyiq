@@ -337,6 +337,16 @@ footer>*{max-width:90ch}
   .datacard .dc-go{margin-left:62px}
   .brief,.roi{padding:22px 18px}
 }
+/* very narrow phones (320-380 px): keep logo, Help and Book demo on one row, all four links visible */
+@media (max-width:380px){
+  header{gap:8px;column-gap:8px}
+  header .logo{width:30px;height:30px;font-size:19px}
+  header .brand{font-size:20px}
+  header .adqh{padding:6px 9px;font-size:13.5px;gap:5px}
+  header .btn.cta.sm{min-height:36px;padding:6px 9px;font-size:13.5px}
+  .nav{justify-content:space-between;margin:0;font-size:14px}
+  .nav a{padding:8px 4px}
+}
 @media (prefers-reduced-motion: reduce){.btn:hover,.mod:hover,.datacard:hover .dc-go span{transform:none}}
 </style>
 </head>
