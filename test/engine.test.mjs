@@ -839,3 +839,38 @@ test("length and width order: 120x100 and 100x120 skids pack the same on every p
   assert.equal(A.b.offload.length, B.b.offload.length, "same left behind");
   assert.equal(Math.round(A.p.onBoard), Math.round(B.p.onBoard), "same weight on board");
 });
+
+// ---------- learn from real flights: AdeyIQ re-plans a real build-up and compares ----------
+{
+  vm.runInContext("this.P.learn=()=>learnRun()", pctx);
+  const learn = (ac, cargo) => { pctx.P.run(ac, cargo); return pctx.P.learn(); };
+  test("real flight: AdeyIQ re-plans the cargo and compares weight, ULDs and pieces with the real build-up", () => {
+    const L = learn("B777F", JSON.parse(fs.readFileSync(new URL("./flights/sample-b777f-one-layer.json", import.meta.url), "utf8")).cargo);
+    assert.equal(L.real.ulds, 10); assert.equal(L.real.kg, 36000); assert.equal(L.real.pcs, 60);
+    assert.equal(Math.round(L.ade.kg), 38800, "AdeyIQ also takes the two lines the real flight left behind");
+    assert.equal(L.verdict.k, "good"); assert.match(L.verdict.t, /^AdeyIQ loads 2,?800 kg more than the real flight/);
+    assert.equal(L.ade.pcs, 84, "every piece on board");
+    assert.equal(L.issues.length, 0, L.issues.map((i) => i.t).join("; "));
+  });
+  test("real flight: a real ULD AdeyIQ cannot rebuild is reported by its real ULD number, and no file means no comparison", () => {
+    const L = learn("B777F", [{ awb: "000-90003001", pcs: 8, l: 120, w: 100, h: 160, wt: 4000, nat: "Tall skids", act: "PMC 77001 AD" }]);
+    assert.equal(L.real.ulds, 1);
+    assert.ok(L.issues.some((i) => i.k === "pack" && i.t.startsWith("PMC77001AD: AdeyIQ could not fit its 8 pieces")), L.issues.map((i) => i.t).join("; "));
+    assert.equal(learn("B777F", [{ awb: "000-90003002", pcs: 2, l: 120, w: 100, h: 100, wt: 500 }]), null);
+  });
+  test("real flights in test/flights: AdeyIQ is never worse than the real build-up", () => {
+    const dir = new URL("./flights/", import.meta.url);
+    for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".json"))) {
+      const c = JSON.parse(fs.readFileSync(new URL(f, dir), "utf8"));
+      const L = learn(c.ac, c.cargo);
+      assert.ok(L, f + ": no Actual ULD lines");
+      assert.notEqual(L.verdict.k, "bad", `${f}: ${L.verdict.t}; ${L.issues.map((i) => i.t).join("; ")}`);
+    }
+  });
+}
+test("real flight column: ULD, ULD no and Built on are the actual ULD; Through ULD and Exclusive ULD keep their meaning", () => {
+  for (const h of ["ULD", "ULD no", "ULD number", "Actual ULD", "Built on", "ULD ID"]) assert.equal(imp.headerField(h).k, "act", h);
+  assert.equal(imp.headerField("Through ULD").k, "thr"); assert.equal(imp.headerField("Exclusive ULD (yes/no)").k, "excl");
+  const r = imp.rowsToShips([["AWB", "Pieces", "Weight kg", "L", "W", "H", "ULD"], ["000-90004001", "6", "1200", "120", "100", "100", "PMC 12345 AD"], ["000-90004002", "2", "300", "100", "80", "60", ""]]);
+  assert.equal(JSON.stringify(r.list.map((s) => s.act)), JSON.stringify(["PMC12345AD", ""]));
+});

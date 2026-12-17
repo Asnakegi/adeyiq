@@ -332,6 +332,26 @@ console.log("\nLower-deck overhang: up to 400 cm on a lower-deck PMC with a spac
   await js("localStorage.removeItem('adeyiq-ships')");
 }
 
+console.log("\nReal flight vs AdeyIQ: a file with an Actual ULD column");
+{
+  await go("/build");
+  await js("localStorage.removeItem('adeyiq-ships');localStorage.removeItem('adeyiq-learn')");
+  await go("/build");
+  await js("(async()=>{const s=document.getElementById('acSel');s.value='B777F';s.dispatchEvent(new Event('change',{bubbles:true}));await new Promise(r=>setTimeout(r,400))})()");
+  check(await js("document.getElementById('learnPanel').hidden"), "no Actual ULD column: no real-flight panel");
+  let csv = "AWB,Goods,Pieces,Weight kg,L,W,H,ULD\n";
+  for (let i = 0; i < 10; i++) csv += `000-9100${1000 + i},Skids,6,3600,120,100,132,PMC${91001 + i}AD\n`;
+  csv += "000-91002001,Skids,4,2400,120,100,132,\n000-91002002,<img src=x onerror=alert(1)>,20,400,60,40,40,\n";
+  await js("(async()=>{const dt=new DataTransfer();dt.items.add(new File([" + JSON.stringify(csv) + "],'real.csv'));const f=document.getElementById('file');f.files=dt.files;f.dispatchEvent(new Event('change'));await new Promise(r=>setTimeout(r,2500))})()");
+  const txt = await js("(()=>{const p=document.getElementById('learnPanel');return p.hidden?'':p.innerText})()");
+  check(/AdeyIQ is better/.test(txt) && /AdeyIQ loads 2,?800 kg more than the real flight/.test(txt) && /36,?000 kg/.test(txt) && /38,?800 kg/.test(txt) && /B777F · 10 of 12 lines flew/.test(txt), "the panel compares the real flight (10 ULDs, 36,000 kg) with AdeyIQ (38,800 kg, nothing left behind)", txt.slice(0, 300));
+  check(await js("document.getElementById('cargo').innerText.includes('real PMC91001AD')"), "the cargo list shows the real ULD of each line");
+  await js("document.getElementById('learnSave').click()");
+  check(await js("(()=>{const l=JSON.parse(localStorage.getItem('adeyiq-learn')||'[]');return l.length===1&&l[0].verdict==='good'&&l[0].real.ulds===10&&l[0].ade.kg===38800})()"), "Save to learning log keeps the flight in this browser");
+  check(await js("!document.querySelector('#learnPanel img')"), "cargo text in the panel is escaped");
+  await js("localStorage.removeItem('adeyiq-ships');localStorage.removeItem('adeyiq-learn')");
+}
+
 console.log("\nAdd Cargo: several sizes under one AWB");
 {
   await go("/build");

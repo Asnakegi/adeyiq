@@ -88,6 +88,8 @@ input:focus-visible,select:focus-visible,button:focus-visible,a:focus-visible,#i
 .dims{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .szrow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) auto;gap:6px;margin-top:6px;align-items:center}.szrow b{font-size:12px;font-weight:600;grid-column:1/-1;color:var(--muted)}
 .err{color:var(--bad);font-size:12px}
+.lrV{margin:8px 0;padding:8px 10px;border-radius:9px;font-size:13px;background:var(--info-bg)}.lr-good,.lr-same{background:var(--ok-bg)}.lr-good b,.lr-same b{color:var(--ok)}.lr-bad{background:var(--bad-bg)}.lr-bad b{color:var(--bad)}.lr-learn{background:var(--warn-bg)}
+.lrGood{color:var(--ok);font-weight:600}.lrBad{color:var(--bad);font-weight:600}.lrList{margin:4px 0 0;padding-left:18px;font-size:13px;display:flex;flex-direction:column;gap:3px}
 .note{font-size:12px;color:var(--muted)}
 .payrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px;font-size:13px}.payrow label{font-weight:600}.payrow input{width:130px}
 .list{display:flex;flex-direction:column;gap:5px;max-height:380px;overflow-y:auto;margin-top:8px}
@@ -379,6 +381,12 @@ body:not(.hubon) .hubf{display:none!important}
       <p class="note" style="margin:8px 0 0">Landing gear sizes are rough planning sizes for a gear leg in its shipping fixture with the wheels off; they are not manufacturer data, so enter the real fixture size. Bare-engine size and dry weight are approximate public manufacturer figures. The in-stand size and weight are estimates (the stand adds about 60 cm length, 35 cm width, 55 cm height and 20% + 500 kg). Main-deck engines are planned on a centreline position, limited by the door height. When no aircraft fits, the engine needs a special freighter or a split into modules: check with the engine shop; replace them with the stand drawing from the engine shop. Doors, contours and pallet limits are working values; position and floor limits come from the airline. Planning aid only.</p>
     </div>
 </div>
+  <div class="card" id="learnPanel" hidden>
+    <div class="addhd"><b>Real flight vs AdeyIQ</b><span class="note" id="learnSub"></span></div>
+    <div id="learnBody" aria-live="polite"></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" id="learnSave" type="button">Save to learning log</button><button class="btn sm ghost" id="learnCsv" type="button">⬇ Learning log (CSV)</button><button class="btn sm ghost" id="learnCase" type="button" title="The cargo and the real ULDs of this flight, as a file to send to the AdeyIQ team so the engine can learn from it">⬇ Flight file for AdeyIQ</button></div>
+    <p class="note" style="margin:8px 0 0">From the <b>Actual ULD</b> column of your file: lines with a ULD flew on it, lines without one were left behind. AdeyIQ re-plans the same cargo and replays the real build-up. The log stays in this browser. Planning aid, not a load sheet.</p>
+  </div>
   <div class="card">
     <div class="mainhd"><h2>ULD build-up</h2><div class="summary" id="sum"></div><button class="flag" id="flagBtn" type="button" hidden aria-expanded="false"></button></div>
     <div class="flags" id="flags" hidden></div>
@@ -555,7 +563,7 @@ $('acSel').value='B787-9';
 const acNow=()=>AC.find(a=>a.id===$('acSel').value);
 
 /* ---------- state ---------- */
-let ships=[],build=null,plan=null,db=null,user=null,canWrite=null,storeOk=false,mcp=null,selU=null;
+let ships=[],build=null,plan=null,LEARN=null,db=null,user=null,canWrite=null,storeOk=false,mcp=null,selU=null;
 const R=k=>Number($(k).value)||0;
 
 /* ---------- cargo rules ---------- */
@@ -689,6 +697,9 @@ function headerField(txt){const t=htok(txt),j=' '+t.join(' ')+' ',any=ws=>ws.spl
   if(any('eta ata arrival arrived arrive ready rcs'))set('rdy',7);
   if(any('status'))set('st',6);
   if(any('through thru intact'))set('thr',6);
+  /* real flights: the ULD each line flew on ("ULD", "ULD no", "Built on"), used to compare the real build-up with AdeyIQ */
+  if(any('uld ulds uldno uldid')&&!any('through thru intact own exclusive excl type types contour'))set('act',9);
+  if(/ built (on|in) | build ?up uld /.test(j))set('act',9);
   /* "Piece ID", "Pcs no.", "Item code", "Ref": a label for each line, never a piece count */
   const idw=any('id ids ref refs reference code serial sn tag barcode')||(/^(no|nr|num|number)$/.test(t[t.length-1]||'')&&t.length>1&&!any('of'));
   if(idw&&(k==='pcs'||(k==='nat'&&s<=4)||(!k&&t.length===1))){k='ref';s=4}
@@ -754,7 +765,7 @@ function guessCols(rows,start,m,used,blank){const smp=rows.slice(start,start+300
   if(!m.wt&&!m.wpp){const c=rest.filter(c=>!used.has(c.i)).sort((a,b)=>b.med-a.med)[0];if(c){m.wt={i:c.i,label:'',guessed:true};used.add(c.i);g.push('wt')}}
   take('nat',c=>c.blank&&c.txt>=0.6,c=>c.len);
   return g}
-const FNAME={awb:'AWB',pcs:'Pieces',wt:'Weight',wpp:'Weight per piece',dims:'Dimensions',l:'Length',w:'Width',h:'Height',nat:'Goods',shc:'SHC',dg:'DG class',un:'UN number',sub:'Sub risk',excl:'Exclusive',ohg:'Overhang',cl:'Centre load',deck:'Deck',ref:'Reference',rate:'Rate per kg',prio:'Priority',org:'Origin',dst:'Destination',inb:'Inbound flight',rdy:'Ready at hub',st:'Status',thr:'Through ULD'};
+const FNAME={awb:'AWB',pcs:'Pieces',wt:'Weight',wpp:'Weight per piece',dims:'Dimensions',l:'Length',w:'Width',h:'Height',nat:'Goods',shc:'SHC',dg:'DG class',un:'UN number',sub:'Sub risk',excl:'Exclusive',ohg:'Overhang',cl:'Centre load',deck:'Deck',ref:'Reference',rate:'Rate per kg',prio:'Priority',org:'Origin',dst:'Destination',inb:'Inbound flight',rdy:'Ready at hub',st:'Status',thr:'Through ULD',act:'Actual ULD'};
 const FERR={'enter the weight in kg':'no weight','enter length, width and height':'no dimensions'};
 function rowsToShips(rows){rows=(Array.isArray(rows)?rows:[]).map(r=>Array.isArray(r)?r.map(c=>c==null?'':String(c)):[]);
   const list=[],errs=[],notes=[],info={hdr:-1,cols:[],ignored:[],guessed:[],skip:{},title:0,split:0,rule:IMP_RULE};
@@ -793,13 +804,13 @@ function rowsToShips(rows){rows=(Array.isArray(rows)?rows:[]).map(r=>Array.isArr
     if(!lines&&m.l&&m.w&&m.h){const l=lenOf(r,'l'),w=lenOf(r,'w'),h=lenOf(r,'h');if(l||w||h)lines=[{p:null,l,w,h}]}
     if(!lines&&cell(r,'nat')){lines=parseDims(raw(r,'nat'),du,true);fromNat=!!lines}
     const o={at,awb,nat:cell(r,'nat'),pcs:parsePcs(cell(r,'pcs')),wt:parseWt(cell(r,'wt'),m.wt&&m.wt.wunit),wpp:parseWt(cell(r,'wpp'),m.wpp&&m.wpp.wunit),
-      shc:cell(r,'shc'),dg:cell(r,'dg'),sub:cell(r,'sub'),un:cell(r,'un'),excl:cell(r,'excl'),ohg:cell(r,'ohg'),cl:cell(r,'cl'),deck:cell(r,'deck'),rate:cell(r,'rate'),prio:cell(r,'prio'),org:cell(r,'org'),dst:cell(r,'dst'),inb:cell(r,'inb'),rdy:cell(r,'rdy'),st:cell(r,'st'),thr:cell(r,'thr'),lines:(lines||[]).map(d=>({...d,at}))};
+      shc:cell(r,'shc'),dg:cell(r,'dg'),sub:cell(r,'sub'),un:cell(r,'un'),excl:cell(r,'excl'),ohg:cell(r,'ohg'),cl:cell(r,'cl'),deck:cell(r,'deck'),rate:cell(r,'rate'),prio:cell(r,'prio'),org:cell(r,'org'),dst:cell(r,'dst'),inb:cell(r,'inb'),rdy:cell(r,'rdy'),st:cell(r,'st'),thr:cell(r,'thr'),act:cell(r,'act'),lines:(lines||[]).map(d=>({...d,at}))};
     if(fromNat)notes.push(`line ${at}: sizes read from the goods text`);
     if(m.awb&&!awb&&!o.nat&&prev&&(o.lines.length||o.pcs||o.wt)){
-      if(!(o.wt>0)&&!(o.wpp>0)&&(prev.wt>0||prev.wpp>0)&&o.lines.length){if(o.lines.length===1&&o.lines[0].p==null&&o.pcs)o.lines[0].p=o.pcs;
+      if(!(o.wt>0)&&!(o.wpp>0)&&(prev.wt>0||prev.wpp>0)&&o.lines.length&&(!o.act||o.act===prev.act)){if(o.lines.length===1&&o.lines[0].p==null&&o.pcs)o.lines[0].p=o.pcs;
         /* pieces on every row = pieces per row, not the AWB total */
         if(o.pcs!=null&&!prev.more&&prev.lines.length===1&&prev.lines[0].p==null&&prev.pcs)prev.lines[0].p=prev.pcs;prev.lines.push(...o.lines);prev.more=true;continue}
-      for(const k of ['awb','nat','shc','dg','sub','un','excl','ohg','cl','deck','rate','prio','org','dst','inb','rdy','st','thr'])if(!o[k])o[k]=prev[k]}
+      for(const k of ['awb','nat','shc','dg','sub','un','excl','ohg','cl','deck','rate','prio','org','dst','inb','rdy','st','thr','act'])if(!o[k])o[k]=prev[k]}
     groups.push(o);prev=o}
   if(!groups.length&&!Object.keys(info.skip).length)errs.push('no cargo lines under the header: fill one line per AWB (weight and sizes are required)');
   /* groups -> shipments: piece count per size, weight shared by volume */
@@ -812,7 +823,7 @@ function rowsToShips(rows){rows=(Array.isArray(rows)?rows:[]).map(r=>Array.isArr
     if(L.length>1){info.split++;notes.push(`${g.awb||'line '+g.at}: ${L.length} sizes${g.wt>0?`, ${g.wt} kg shared by volume`:''}`)}
     const dgRaw=String(g.dg||'').trim();
     L.forEach((d,j)=>{let wt;if(g.wt>0){wt=j===L.length-1?Math.round(left*10)/10:Math.round((V?g.wt*vol[j]/V:g.wt/L.length)*10)/10;left-=wt}else wt=g.wpp>0?g.wpp*d.p:0;
-      const s=mk({awb:g.awb,pcs:d.p,l:d.l,w:d.w,h:d.h,wt,nat:g.nat,shc:g.shc,dg:dgRaw,sub:g.sub,un:g.un,excl:/^(y|yes|true|1|x)$/i.test(g.excl),ohg:num(g.ohg)||0,cl:/^(y|yes|true|1|x)$/i.test(g.cl),deck:g.deck,rate:num(g.rate)||0,prio:g.prio,org:g.org,dst:g.dst,inb:g.inb,rdy:whenOf(g.rdy),st:g.st,thr:/^(y|yes|true|1|x)$/i.test(g.thr)});
+      const s=mk({awb:g.awb,pcs:d.p,l:d.l,w:d.w,h:d.h,wt,nat:g.nat,shc:g.shc,dg:dgRaw,sub:g.sub,un:g.un,excl:/^(y|yes|true|1|x)$/i.test(g.excl),ohg:num(g.ohg)||0,cl:/^(y|yes|true|1|x)$/i.test(g.cl),deck:g.deck,rate:num(g.rate)||0,prio:g.prio,org:g.org,dst:g.dst,inb:g.inb,rdy:whenOf(g.rdy),st:g.st,thr:/^(y|yes|true|1|x)$/i.test(g.thr),act:g.act});
       /* no DG class in the file = not dangerous goods */
       if(j===0&&!s.dg&&dgRaw&&!/^(no|n|none|nil|non[\s-]?dg|gen|general|-|0|na|n\/a)$/i.test(dgRaw))notes.push(`line ${g.at}: DG "${dgRaw}" has no class, loaded as non-DG, check it`);
       const e=validate(s,true);if(e){errs.push(`line ${d.at}: ${FERR[e]||e}`);skip(FERR[e]||'out of limits');return}
@@ -829,7 +840,7 @@ function parseCSV(t){t=String(t).replace(/^\uFEFF/,'');const head=t.split('\n').
 function mk(o){let dg=String(o.dg||'').trim().replace(/^class\s*/i,'').toUpperCase();if(/^1\.[1-6][A-L]?$/.test(dg))dg=dg==='1.4S'?'1.4S':'1';const known=DG.map(d=>d[0]);dg=known.includes(dg)?dg:'';
   const cap=(v,n)=>String(v==null?'':v).slice(0,n),code=v=>String(v==null?'':v).toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,5);
   const sub=dg?[...new Set((Array.isArray(o.sub)?o.sub:String(o.sub||'').split(/[,;/\s]+/)).map(v=>{v=String(v).trim().replace(/^class/i,'').toUpperCase();return/^1\.[1-6][A-L]?$/.test(v)&&v!=='1.4S'?'1':v}).filter(v=>v&&v!==dg&&known.includes(v)))].slice(0,4):[];
-  return{id:o.id||uid(),awb:cap(o.awb,40),pcs:Math.max(1,Math.round(o.pcs||1)),l:+o.l||0,w:+o.w||0,h:+o.h||0,wt:+o.wt||0,nat:cap(o.nat,200),shc:(Array.isArray(o.shc)?o.shc:String(o.shc||'').split(/[,\s;/]+/)).map(x=>cap(x,8).trim().toUpperCase()).filter(Boolean).slice(0,12),dg,sub,un:cap(o.un,12).toUpperCase().replace(/^(\d{4})$/,'UN$1'),excl:!!o.excl,ohg:Math.max(0,Math.min(100,+o.ohg||0)),pin:/^(PMC|AKE):\d+$/.test(o.pin||'')?o.pin:'',eng:!!o.eng,cl:!!o.cl,deck:(v=>/^(main|md|upper|m)$|^main/.test(v)?'main':/^(lower|low|ld|belly|l)$|^lower/.test(v)?'lower':'')(String(o.deck||'').trim().toLowerCase()),rate:Math.round(Math.max(0,Math.min(100000,Number(String(o.rate==null?'':o.rate).replace(',','.'))||0))*100)/100,prio:(p=>/^(mail|mal|post)/.test(p)?'mail':/^(contract|allot|alt|bsa|guarant|block)/.test(p)?'contract':/^(standby|stand-by|stand by|sby|stb)/.test(p)?'standby':'')(String(o.prio||'').trim().toLowerCase()),org:code(o.org),dst:code(o.dst),inb:cap(o.inb,12).trim().toUpperCase(),rdy:/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(o.rdy||'')?o.rdy:'',st:(v=>/^(book|bkd|expect|pend|plan|en ?route|in ?flight)/.test(v)?'booked':/^(arr|rcv|recei|rcs|rcf|on ?hand|at ?hub|ok)/.test(v)?'arrived':'')(String(o.st||'').trim().toLowerCase()),thr:!!o.thr,at:o.at||new Date().toISOString()}}
+  return{id:o.id||uid(),awb:cap(o.awb,40),pcs:Math.max(1,Math.round(o.pcs||1)),l:+o.l||0,w:+o.w||0,h:+o.h||0,wt:+o.wt||0,nat:cap(o.nat,200),shc:(Array.isArray(o.shc)?o.shc:String(o.shc||'').split(/[,\s;/]+/)).map(x=>cap(x,8).trim().toUpperCase()).filter(Boolean).slice(0,12),dg,sub,un:cap(o.un,12).toUpperCase().replace(/^(\d{4})$/,'UN$1'),excl:!!o.excl,ohg:Math.max(0,Math.min(100,+o.ohg||0)),pin:/^(PMC|AKE):\d+$/.test(o.pin||'')?o.pin:'',eng:!!o.eng,cl:!!o.cl,deck:(v=>/^(main|md|upper|m)$|^main/.test(v)?'main':/^(lower|low|ld|belly|l)$|^lower/.test(v)?'lower':'')(String(o.deck||'').trim().toLowerCase()),rate:Math.round(Math.max(0,Math.min(100000,Number(String(o.rate==null?'':o.rate).replace(',','.'))||0))*100)/100,prio:(p=>/^(mail|mal|post)/.test(p)?'mail':/^(contract|allot|alt|bsa|guarant|block)/.test(p)?'contract':/^(standby|stand-by|stand by|sby|stb)/.test(p)?'standby':'')(String(o.prio||'').trim().toLowerCase()),org:code(o.org),dst:code(o.dst),inb:cap(o.inb,12).trim().toUpperCase(),rdy:/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(o.rdy||'')?o.rdy:'',st:(v=>/^(book|bkd|expect|pend|plan|en ?route|in ?flight)/.test(v)?'booked':/^(arr|rcv|recei|rcs|rcf|on ?hand|at ?hub|ok)/.test(v)?'arrived':'')(String(o.st||'').trim().toLowerCase()),thr:!!o.thr,act:cap(o.act,20).toUpperCase().replace(/[^A-Z0-9-]/g,''),at:o.at||new Date().toISOString()}}
 /* Module 2 rate sheet: one line per rate with a Rate per kg column and any of AWB, SHC, Goods and Priority. A line matches a
    shipment when every filled match column fits (AWB exact, all SHC codes present, the goods words inside the goods text);
    the most specific line wins (AWB, then SHC, then goods); a line with no match columns is the default rate. */
@@ -1168,6 +1179,37 @@ function planCore(b,ord,bind){
   return{C,index:mom/1000,total:C.reduce((s,c)=>s+c.kg,0),issues,pay,onBoard:ob};
 }
 
+/* ---------- learn from real flights ----------
+   A file with an "Actual ULD" column is a real flight: each line flew on that ULD, lines with no ULD were left behind.
+   AdeyIQ replays the real build-up (each real ULD as a hand-placed pallet or container) and compares it with its own plan of
+   the same cargo: more weight on board, or the same weight on fewer ULDs, is better. Where the replay cannot match the real
+   ULD (pieces that do not fit in one, over a limit, no position) AdeyIQ has something to learn. */
+const actKind=a=>/^(AK|AL|AV|AA|AM|DP|DQ|DK|RK|RA|HM)/.test(a)?'AKE':'PMC';
+const uldLabel=t=>t==='PMCL'?'PMC lower deck':/^PMC/.test(t)?'PMC main deck':t;
+function learnRun(B,Q){const all=cargoOf(),flown=all.filter(s=>s.act);if(!flown.length)return null;
+  if(!B){B=buildUlds();Q=planLoad(B)}
+  const acts=[...new Set(flown.map(s=>s.act))],n={PMC:0,AKE:0},pinOf={},actOf={};
+  acts.forEach(a=>{const k=actKind(a),i=++n[k];pinOf[a]=k+':'+i;actOf[k+'-M'+i]=a});
+  const keep=ships,ldo=LDO,pins=new Map(flown.map(s=>[s,s.pin]));let A,P;
+  try{flown.forEach(s=>s.pin=pinOf[s.act]);ships=flown;A=buildUlds();P=planLoad(A)}finally{ships=keep;LDO=ldo;pins.forEach((p,s)=>s.pin=p)}
+  const real=x=>String(x).replace(/\b(PMC|AKE)-M(\d+)([a-z]?)\b/g,(m,k,i,c)=>(actOf[k+'-M'+i]||m)+(c?' (extra '+c+')':'')),sum=(l,f)=>l.reduce((t,x)=>t+f(x),0);
+  const onPcs=(b,p)=>sum(b.ulds.filter(u=>u.pos||!p.C.length),u=>sum(u.items,i=>i.p))+sum(b.bulk||[],h=>sum(h.items,x=>x.pcs||0));
+  const types=l=>{const c={};l.forEach(t=>c[t]=(c[t]||0)+1);return Object.entries(c).sort((a,b)=>b[1]-a[1]).map(([t,k])=>k+' × '+t).join(', ')};
+  const lo=R('rIdxF'),hi=R('rIdxA'),inLim=p=>!!p&&p.C.length>0&&p.index>=lo&&p.index<=hi;
+  const r={ulds:acts.length,types:types(acts.map(a=>actKind(a)==='AKE'?'AKE':'Pallet')),kg:sum(flown,s=>s.wt),pcs:sum(flown,s=>s.pcs),index:P.C.length?P.index:null,bal:inLim(P)};
+  const BU=B.ulds.filter(u=>u.pos||!P.C.length),a={ulds:BU.length,types:types(BU.map(u=>uldLabel(u.type))),kg:Q.onBoard,pcs:onPcs(B,Q),index:Q.C.length?Q.index:null,bal:inLim(Q)};
+  const issues=[];A.ulds.filter(u=>u.manual&&u.cont).forEach(u=>{const b=A.ulds.find(x=>x.id===u.cont);if(b&&!issues.some(i=>i.u===b.id))issues.push({u:b.id,k:'pack',t:`${real(b.id)}: AdeyIQ could not fit its ${sum(A.ulds.filter(x=>x.id===b.id||x.cont===b.id),x=>sum(x.items,i=>i.p))} pieces in one ${uldLabel(b.type)}; the real build did. The packer has to learn this build-up`})});
+  A.manualWarn.filter(w=>!/did not fit in one/.test(w)).forEach(w=>issues.push({k:/over the .* kg limit|heavier/.test(w)?'limit':'check',t:real(w)}));
+  A.offload.filter(o=>o.uld).forEach(o=>issues.push({k:'pos',t:`${real(o.uld.id)} was not loaded in the replay: ${o.why}`}));
+  const dk=a.kg-r.kg,du=a.ulds-r.ulds,tol=Math.max(50,r.kg*.005);let v;
+  if(dk>tol)v={k:'good',t:`AdeyIQ loads ${fmt(dk)} kg more than the real flight${du<0?` on ${-du} fewer ULD${du<-1?'s':''}`:du>0?` (${du} more ULD${du>1?'s':''})`:''}`};
+  else if(dk< -tol)v={k:'bad',t:`AdeyIQ loads ${fmt(-dk)} kg less than the real flight: needs a correction`};
+  else if(du<0)v={k:'good',t:`Same weight on ${-du} fewer ULD${du<-1?'s':''} than the real flight`};
+  else if(du>0)v={k:'bad',t:`Same weight but ${du} more ULD${du>1?'s':''} than the real flight: needs a correction`};
+  else v={k:'same',t:'AdeyIQ matches the real flight'};
+  if(v.k!=='bad'&&issues.some(i=>i.k==='pack'))v.k='learn';
+  return{ac:acNow().id,real:r,ade:a,verdict:v,issues,lines:all.length,flown:flown.length}}
+
 /* ---------- 3D ULD (pieces packed by real dimensions) ---------- */
 function bounds(prof,z){const xs=[];for(let i=0;i<prof.length;i++){const[p0,p1]=[prof[i],prof[(i+1)%prof.length]];const[za,zb]=[p0[1],p1[1]];if((z>=Math.min(za,zb)-1e-6)&&(z<=Math.max(za,zb)+1e-6)){if(za===zb){xs.push(p0[0],p1[0])}else xs.push(p0[0]+(p1[0]-p0[0])*(z-za)/(zb-za))}}return xs.length?[Math.min(...xs),Math.max(...xs)]:[0,0]}
 const PCACHE=new Map();
@@ -1281,7 +1323,37 @@ function spinTick(){if(spinOn&&hoverI===null&&!drag&&!$('p1').hidden){yaw+=.004;
 /* ---------- render ---------- */
 const PAL=['#8CC152','#6FB1F0','#E58FA6','#B39DF0','#F5A623','#5CC8BE','#FFD21F','#F08A5D','#9FB4C7','#7FD1AE','#D49BE0'];
 const awbColor={};function colorOf(awb){if(!awbColor[awb])awbColor[awb]=PAL[Object.keys(awbColor).length%PAL.length];return awbColor[awb]}
-function refresh(){HUBA=HUB.on?hubAssign(ships,HUB):{};if(HUB.sel&&!(HUB.on&&HUB.flights.some(f=>f.id===HUB.sel)))HUB.sel='';build=cargoOf().length?buildUlds():null;plan=build?planLoad(build):null;if(build&&!build.ulds.some(u=>u.id===selU))selU=build.ulds[0]?build.ulds[0].id:null;if(!build)selU=null;render()}
+/* real flight vs AdeyIQ panel, learning log (this browser) and the flight file for the AdeyIQ team */
+const LEARNK='adeyiq-learn';
+const learnLog=()=>{try{const l=JSON.parse(localStorage.getItem(LEARNK)||'[]');return Array.isArray(l)?l:[]}catch(e){return[]}};
+function learnDraw(){const L=LEARN,p=$('learnPanel');if(!p)return;p.hidden=!L;if(!L)return;
+  const r=L.real,a=L.ade,d=(x,y,u,better)=>{const v=Math.round((y-x)*10)/10;if(!v)return'<td>same</td>';const good=better==='more'?v>0:v<0;return`<td class="${good?'lrGood':'lrBad'}">${v>0?'+':'−'}${fmt(Math.abs(v),u==='idx'?1:0)}${u&&u!=='idx'?' '+u:''}</td>`};
+  const idx=x=>x==null?'—':fmt(x,1),bal=(x,ok)=>x==null?'bulk':`${idx(x)} ${ok?'✓':'⚠'}`;
+  $('learnSub').textContent=`${L.ac} · ${L.flown} of ${L.lines} lines flew`;
+  const chip={good:'AdeyIQ is better',bad:'Needs a correction',same:'Same as real',learn:'AdeyIQ is better, one thing to learn'}[L.verdict.k];
+  $('learnBody').innerHTML=`<p class="lrV lr-${L.verdict.k}"><b>${chip}</b> · ${esc(L.verdict.t)}</p>
+  <div class="tbl"><table class="fit"><thead><tr><th></th><th>Real flight</th><th>AdeyIQ</th><th>Difference</th></tr></thead><tbody>
+  <tr><td>ULDs</td><td>${r.ulds}</td><td>${a.ulds}</td>${d(r.ulds,a.ulds,'','less')}</tr>
+  <tr><td>ULD types</td><td>${esc(r.types)}</td><td>${esc(a.types)}</td><td></td></tr>
+  <tr><td>Weight on board</td><td>${fmt(r.kg)} kg</td><td>${fmt(a.kg)} kg</td>${d(r.kg,a.kg,'kg','more')}</tr>
+  <tr><td>Pieces on board</td><td>${fmt(r.pcs)}</td><td>${fmt(a.pcs)}</td>${d(r.pcs,a.pcs,'','more')}</tr>
+  <tr><td>kg per ULD</td><td>${fmt(r.kg/Math.max(1,r.ulds))}</td><td>${fmt(a.kg/Math.max(1,a.ulds))}</td>${d(r.kg/Math.max(1,r.ulds),a.kg/Math.max(1,a.ulds),'kg','more')}</tr>
+  <tr><td>Balance index</td><td>${bal(r.index,r.bal)}</td><td>${bal(a.index,a.bal)}</td><td></td></tr></tbody></table></div>
+  ${L.issues.length?`<p class="lab" style="margin-top:10px">What AdeyIQ has to learn from this flight</p><ul class="lrList">${L.issues.slice(0,12).map(i=>`<li>${esc(i.t)}</li>`).join('')}${L.issues.length>12?`<li>… and ${L.issues.length-12} more</li>`:''}</ul>`:''}
+  <p class="note" style="margin:6px 0 0">Real-flight balance uses AdeyIQ's own positions for the real ULDs. Learning log: ${learnLog().length} flight${learnLog().length===1?'':'s'} saved.</p>`}
+function learnSave(){const L=LEARN;if(!L)return;const l=learnLog();
+  l.push({at:new Date().toISOString(),ac:L.ac,lines:L.lines,real:{ulds:L.real.ulds,kg:Math.round(L.real.kg),pcs:L.real.pcs,index:L.real.index},ade:{ulds:L.ade.ulds,kg:Math.round(L.ade.kg),pcs:L.ade.pcs,index:L.ade.index},verdict:L.verdict.k,why:L.verdict.t,issues:L.issues.map(i=>i.t).slice(0,20)});
+  try{localStorage.setItem(LEARNK,JSON.stringify(l.slice(-200)))}catch(e){toast('Could not save: browser storage is full');return}
+  learnDraw();toast(`Saved to the learning log (${Math.min(l.length,200)} flights)`)}
+function learnCsv(){const l=learnLog();if(!l.length){toast('The learning log is empty: save a flight first');return}
+  const q=v=>{v=String(v==null?'':v);if(/^[=+\-@\t\r]/.test(v))v="'"+v;return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const rows=[['Saved','Aircraft','Lines','Real ULDs','AdeyIQ ULDs','Real kg','AdeyIQ kg','Real pieces','AdeyIQ pieces','Real index','AdeyIQ index','Result','Why','To learn']].concat(l.map(x=>[x.at,x.ac,x.lines,x.real.ulds,x.ade.ulds,x.real.kg,x.ade.kg,x.real.pcs,x.ade.pcs,x.real.index==null?'':x.real.index.toFixed(1),x.ade.index==null?'':x.ade.index.toFixed(1),x.verdict,x.why,(x.issues||[]).join(' | ')]));
+  dlFile(rows.map(r=>r.map(q).join(',')).join('\r\n'),'adeyiq-learning-log.csv','text/csv')}
+function learnCase(){const L=LEARN;if(!L)return;const keys=['awb','pcs','l','w','h','wt','nat','shc','dg','un','sub','deck','ohg','excl','cl','act'];
+  const cargo=cargoOf().map(s=>{const o={};keys.forEach(k=>{const v=s[k];if(v!==''&&v!=null&&v!==false&&!(Array.isArray(v)&&!v.length)&&v!==0)o[k]=v});return o});
+  dlFile(JSON.stringify({adeyiq:'real flight',v:1,ac:L.ac,saved:new Date().toISOString().slice(0,10),real:{ulds:L.real.ulds,kg:Math.round(L.real.kg)},cargo},null,1),`adeyiq-real-flight-${L.ac}-${new Date().toISOString().slice(0,10)}.json`,'application/json')}
+function dlFile(text,name,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+function refresh(){HUBA=HUB.on?hubAssign(ships,HUB):{};if(HUB.sel&&!(HUB.on&&HUB.flights.some(f=>f.id===HUB.sel)))HUB.sel='';build=cargoOf().length?buildUlds():null;plan=build?planLoad(build):null;LEARN=build?learnRun(build,plan):null;if(build&&!build.ulds.some(u=>u.id===selU))selU=build.ulds[0]?build.ulds[0].id:null;if(!build)selU=null;render()}
 /* Module 2: revenue of all cargo, of what flies and of what stays behind */
 /* pieces that fly: ULDs with a position (or all ULDs when there is no plan) and loose pieces in the bulk holds */
 function m2Pieces(){const out=[],flies=u=>!(plan&&plan.C.length)||!!u.pos;if(!build)return out;
@@ -1317,14 +1389,14 @@ function m2Draw(){const el=$('m2Sum');if(!el)return;const fe=$('m2Free');if(fe)f
   m2Routes();
   el.innerHTML=m.rated?`${m.pr?`Revenue on this ${M2.leg==='in'?'first leg (to the hub)':'onward leg (from the hub)'}, prorated by distance`:'Revenue planned to fly'} <b>${money(m.fRev)}</b>${m.fSur>0.5?` (freight ${money(m.fFr)} + surcharges ${money(m.fSur)})`:''}${m.left>0.5?` · left behind <b>${money(m.left)}</b>`:''}${m.below?` · <b>${m.below}</b> shipment${m.below>1?'s':''} below the ${esc(M2.cur)} ${fmt(M2.floor,2)} floor`:''} · yield <b>${esc(M2.cur)} ${fmt(m.fChg?m.fRev/m.fChg:0,2)}</b> per chargeable kg${M2.cost>0?` · leg cost ${money(m.cost)} · contribution <b>${money(m.fRev-m.cost)}</b>`:''}${m.unk?` · ${m.unk} through shipment${m.unk>1?'s':''} without a distance count 100%: type it under Proration`:''} · ${m.rated} of ${m.n} shipments have a rate${m.rated<m.n?' (the others count as 0)':''}.${m2Cmp()?`<br><span id="m2Cmp">${m2Cmp()}</span>`:''}`
     :'No rates yet: add a rate per chargeable kg to your shipments to see the revenue.'}
-function render(){
+function render(){learnDraw();
   const ac=acNow();$("specAc").textContent=ac.id;document.body.classList.toggle('decks',twoDecks(ac));
   m2Draw();hubDraw();
   const cg=cargoOf();$('cargoN').textContent=cg.length?`${cg.length} · ${fmt(cg.reduce((s,x)=>s+x.wt,0))} kg`:'';
   $('cargo').innerHTML=cg.length?cg.map(s=>{const c=category(s),u=uldOf(s),off=build&&build.offload.find(o=>o.uld?o.uld.items.some(i=>i.s===s):o.s===s);
     return `<div class="ship" title="${esc(CATTXT[c])}${off?' · not loaded: '+esc(off.why):''}"><span class="dot" style="background:${colorOf(s.awb)}"></span><div style="min-width:0"><div class="t">${esc(s.nat||'Cargo')} ${off?'<span class="chip dg">not loaded</span>':''}${M2.on&&belowFloor(s)?'<span class="chip flo">below floor</span>':''}</div><div class="m">${esc(s.awb)} · ${s.pcs}× ${s.l}×${s.w}×${s.h}${s.dg?` · <span style="color:var(--bad)">DG ${esc(s.dg)}</span>`:''}${M2.on?(s.rate?` · ${esc(M2.cur)} ${fmt(s.rate,2)}/kg × ${fmt(chgOf(s,R('rDiv')))} kg = <b>${money(revOf(s,R('rDiv')))}</b>${surOf(s,R('rDiv'))>0.005||frOf(s,R('rDiv'))>chgOf(s,R('rDiv'))*s.rate+0.005?' incl. charges':''}${prOf(s)<0.9999?` · this leg ${Math.round(prOf(s)*100)}% = <b>${money(revOf(s,R('rDiv'))*prOf(s))}</b>`:''}`:' · no rate'):''}${M2.on&&s.prio?` · ${PRION[s.prio]}`:''}${s.deck&&twoDecks(acNow())?` · ${s.deck==='main'?'main deck':'lower deck'}`:''}${hubTag(s)}</div>${off?`<div class="m" style="color:var(--bad);font-family:var(--body);white-space:normal">Not loaded: ${esc(off.why)}</div>`:''}</div>
     <select data-pin="${s.id}" aria-label="Load ${esc(s.awb)} on">${pinOptions(s.pin)}</select>
-    <div class="kg">${fmt(s.wt)} kg<br><span class="note">${u?u.id:(build&&build.bulk&&build.bulk.some(h=>h.items.some(x=>x===s||x._of===s))?'Bulk':'—')}</span></div><button class="x" type="button" data-edit="${s.id}" aria-label="Edit ${esc(s.awb)}" title="Edit">✎</button><button class="x" type="button" data-del="${s.id}" aria-label="Remove ${esc(s.awb)}">×</button></div>`}).join(''):'<div class="empty" style="padding:16px">No cargo yet.</div>';
+    <div class="kg">${fmt(s.wt)} kg<br><span class="note">${u?u.id:(build&&build.bulk&&build.bulk.some(h=>h.items.some(x=>x===s||x._of===s))?'Bulk':'—')}${s.act?` · real ${esc(s.act)}`:''}</span></div><button class="x" type="button" data-edit="${s.id}" aria-label="Edit ${esc(s.awb)}" title="Edit">✎</button><button class="x" type="button" data-del="${s.id}" aria-label="Remove ${esc(s.awb)}">×</button></div>`}).join(''):'<div class="empty" style="padding:16px">No cargo yet.</div>';
   document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{if(b.dataset.del===editId)endEdit();delShip(b.dataset.del)});
   document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>startEdit(b.dataset.edit));
   document.querySelectorAll('[data-pin]').forEach(sl=>sl.onchange=()=>{updateShip(sl.dataset.pin,{pin:sl.value});toast(sl.value?`Placed by hand on ${sl.options[sl.selectedIndex].text.replace('+ New ','')}`:'Back to automatic build')});
@@ -1878,6 +1950,7 @@ $('flagBtn').onclick=()=>{const f=$('flags');f.hidden=!f.hidden;$('flagBtn').set
 function go(n){$('st1').setAttribute('aria-selected',String(n===1));$('st2').setAttribute('aria-selected',String(n===2));$('p1').hidden=n!==1;$('p2').hidden=n!==2;window.scrollTo({top:0,behavior:'smooth'})}
 $('st1').onclick=()=>go(1);$('st2').onclick=()=>{if(!build){toast('Add cargo first');return}go(2);savePlan();reportPlan()};
 $('toLoad').onclick=()=>{go(2);savePlan();reportPlan();fbNudgeLater()};$('back').onclick=()=>go(1);
+$('learnSave').onclick=learnSave;$('learnCsv').onclick=learnCsv;$('learnCase').onclick=learnCase;
 $('reassign').onclick=()=>{if(!build)return;plan=planLoad(build);render();savePlan();reportPlan();toast(`Rebalanced · index ${fmt(plan.index,1)}`)};
 $('acSel').onchange=()=>{refresh();toast(`Rebuilt for the ${acNow().name}`)};
 /* max payload: the user's own figure for the selected aircraft (empty, 0 or the default goes back to the placeholder default) */
