@@ -228,6 +228,98 @@ html:has(#aboutDlg[open]){overflow:hidden}
 .roiOut p{margin:0;font-size:14px;color:#CBD5E1}
 .roiOut small{font-size:12px;color:#94A3B8}
 .roiOut .btn.cta{align-self:flex-start;border-color:#F59E0B;margin-top:6px}
+
+/* ---------- refinement, Dec 2026: spacing, type, borders, buttons; same ids and markup ---------- */
+:root{--line-soft:rgba(10,37,64,.07);--shadow-sm:0 1px 2px rgba(10,37,64,.06),0 2px 6px -2px rgba(50,50,93,.10);--shadow:0 1px 2px rgba(10,37,64,.05),0 12px 32px -12px rgba(50,50,93,.22);--r:16px;--r-lg:22px;--ease:cubic-bezier(.2,.7,.2,1)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--line-soft:rgba(255,255,255,.06);--shadow-sm:0 1px 2px rgba(0,0,0,.25);--shadow:0 1px 2px rgba(0,0,0,.2),0 16px 40px -14px rgba(0,0,0,.55)}}
+:root[data-theme="dark"]{--line-soft:rgba(255,255,255,.06);--shadow-sm:0 1px 2px rgba(0,0,0,.25);--shadow:0 1px 2px rgba(0,0,0,.2),0 16px 40px -14px rgba(0,0,0,.55)}
+html{scroll-padding-top:84px;-webkit-text-size-adjust:100%;overflow-x:clip}
+body{font-size:15.5px;line-height:1.62;padding-block:0 64px;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+.wrap{gap:clamp(56px,7vw,96px)}
+::selection{background:var(--accent);color:var(--accent-ink)}
+/* header: sticky, one quiet bar */
+header{position:sticky;top:0;z-index:30;gap:14px;padding:14px 0;margin-bottom:calc(-1 * clamp(56px,7vw,96px) + 18px);background:color-mix(in srgb,var(--bg) 86%,transparent);-webkit-backdrop-filter:saturate(1.4) blur(14px);backdrop-filter:saturate(1.4) blur(14px);box-shadow:0 1px 0 var(--line-soft)}
+header::before{content:"";position:absolute;top:0;bottom:0;left:calc(50% - 50vw);right:calc(50% - 50vw);z-index:-1;background:inherit;-webkit-backdrop-filter:inherit;backdrop-filter:inherit;box-shadow:inherit}
+header .logo{width:32px;height:32px;font-size:20px;border-radius:9px;box-shadow:inset 0 -2px 0 rgba(10,37,64,.12)}
+.nav{gap:4px;font-size:14px;font-weight:500}
+.nav a{padding:7px 11px;border-radius:8px;transition:color .15s,background-color .15s}
+.nav a:hover{background:var(--panel2);color:var(--fg)}
+/* type */
+h1{font-size:clamp(40px,5.6vw,68px);line-height:.98;letter-spacing:-.005em}
+h2{font-size:clamp(30px,3.4vw,42px);line-height:1.02;letter-spacing:-.003em}
+h3{font-size:24px;line-height:1.08}
+.lead{font-size:clamp(16px,1.35vw,18px);line-height:1.6;margin-top:18px;max-width:56ch}
+.sechead{gap:10px;margin-bottom:26px}
+.sechead p{font-size:16px;max-width:62ch}
+/* buttons: one height, one radius, quieter motion */
+.btn{min-height:44px;padding:10px 18px;border-radius:11px;font-weight:500;letter-spacing:.005em;transition:transform .18s var(--ease),box-shadow .18s var(--ease),background-color .18s,border-color .18s}
+.btn:hover{transform:translateY(-1px)}
+.btn:active{transform:translateY(0)}
+.btn.sm{min-height:38px;padding:7px 14px;border-radius:10px}
+.btn:not(.cta):not(.pri):not(.sec):hover{border-color:color-mix(in srgb,var(--fg) 22%,var(--line))}
+.btn.sec{box-shadow:0 6px 16px -8px rgba(99,91,255,.7)}
+.btn.sec:hover{background:color-mix(in srgb,var(--link) 88%,#000)}
+.btn.cta{box-shadow:0 8px 20px -8px rgba(15,23,42,.55),0 1px 2px rgba(15,23,42,.3)}
+.btn:focus-visible,.nav a:focus-visible,.linkbtn:focus-visible,.uldtabs button:focus-visible,.datacard:focus-visible,.post .src:focus-visible{outline:2px solid var(--link);outline-offset:3px}
+/* hero */
+.hero{margin-top:18px;border-radius:var(--r-lg);padding:clamp(40px,5vw,64px) clamp(28px,4vw,56px) 40px;box-shadow:var(--shadow);border:1px solid var(--line-soft)}
+.hero .copy{max-width:54%}
+.hero .micro{margin-top:14px;font-size:13px}
+.hero .copy>div{gap:12px!important;margin-top:28px!important}
+.uldbox{border-radius:18px;border:1px solid var(--line-soft);padding:12px;box-shadow:0 1px 2px rgba(10,37,64,.06),0 24px 48px -20px rgba(10,37,64,.4)}
+.uldtabs{gap:6px;margin-bottom:8px}
+.uldtabs button{border-radius:999px;padding:5px 12px;transition:background-color .15s,color .15s}
+.uldtabs button:hover{color:var(--fg)}
+#uldcv{border-radius:12px}
+.uldmeta{margin-top:8px}
+.s777{margin-top:34px}
+.s777cap{margin-top:8px}
+/* module cards */
+.mods{gap:18px}
+.mod{border-radius:var(--r-lg);padding:26px;gap:14px;border-color:var(--line);box-shadow:var(--shadow-sm);transition:box-shadow .2s var(--ease),transform .2s var(--ease)}
+.mod:hover{box-shadow:var(--shadow)}
+.mod.free{border-color:var(--free);box-shadow:inset 0 0 0 1px var(--free),var(--shadow-sm)}
+.mod.free:hover{box-shadow:inset 0 0 0 1px var(--free),var(--shadow)}
+.num{letter-spacing:.06em;text-transform:uppercase;font-size:11.5px}
+.badge{font-size:11.5px;letter-spacing:.04em;padding:4px 10px;border-radius:999px}
+.mod h3{font-size:26px}
+.mod .art{border-radius:14px;border:1px solid var(--line-soft)}
+.mod ul{gap:7px;padding-left:0;list-style:none}
+.mod ul li{position:relative;padding-left:18px}
+.mod ul li::before{content:"";position:absolute;left:2px;top:.62em;width:6px;height:6px;border-radius:2px;background:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 28%,transparent)}
+.mod .btn{margin-top:auto;min-height:46px}
+.stdrib{margin-top:18px;border-style:solid;border-color:var(--line);border-radius:14px;padding:14px 18px;background:var(--panel2)}
+/* aircraft data card (was inline styles) */
+.datacard{margin-top:calc(-1 * clamp(56px,7vw,96px) + 28px);display:flex;align-items:center;gap:16px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);padding:18px 22px;text-decoration:none;color:var(--fg);box-shadow:var(--shadow-sm);transition:box-shadow .2s var(--ease),border-color .2s}
+.datacard:hover{box-shadow:var(--shadow);border-color:color-mix(in srgb,var(--link) 35%,var(--line))}
+.datacard .dc-ic{width:46px;height:46px;border-radius:12px;background:color-mix(in srgb,var(--link) 12%,transparent);color:var(--link);display:grid;place-items:center;font-size:22px;flex:none}
+.datacard .dc-tx{flex:1;min-width:0}
+.datacard .dc-tx b{font-family:var(--display);font-size:24px;font-weight:600}
+.datacard .dc-tx span{color:var(--muted);font-size:14.5px}
+.datacard .dc-go{color:var(--link);font-weight:500;white-space:nowrap}
+.datacard .dc-go span{display:inline-block;transition:transform .2s var(--ease)}
+.datacard:hover .dc-go span{transform:translateX(3px)}
+/* brief + contact, calculator, news, form */
+.brief,.roi{border-radius:var(--r-lg);padding:clamp(24px,3.4vw,40px);border:1px solid var(--line-soft)}
+.brief ol{gap:16px;margin-top:20px}
+.talk{border-radius:18px;padding:24px;border:1px solid var(--line-soft)}
+.contacts .btn{border-radius:11px}
+.roiGrid{gap:28px;margin-top:22px}
+.roiIn{gap:20px}
+.roiOut{border-radius:18px;padding:28px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+.posts{gap:18px}
+.post{border-radius:var(--r-lg);padding:24px;gap:12px;box-shadow:var(--shadow-sm);transition:box-shadow .2s var(--ease)}
+.post:hover{box-shadow:var(--shadow)}
+.post .fig{padding:14px 0}
+#moreNews{min-width:200px}
+.formwrap{border-radius:var(--r-lg);padding:clamp(22px,3vw,34px);box-shadow:var(--shadow-sm)}
+input[type=text],input[type=email],input[type=tel],textarea{min-height:44px;border-radius:10px;transition:border-color .15s,box-shadow .15s}
+input[type=text]:focus,input[type=email]:focus,input[type=tel]:focus,textarea:focus{border-color:var(--link);box-shadow:0 0 0 3px color-mix(in srgb,var(--link) 18%,transparent);outline:none}
+.chk span{padding:8px 14px}
+footer{border-top:1px solid var(--line);padding-top:22px;line-height:1.7;max-width:none}
+footer>*{max-width:90ch}
+#aboutDlg{border-radius:var(--r-lg)}
+@media (prefers-reduced-motion: reduce){.btn:hover,.mod:hover,.datacard:hover .dc-go span{transform:none}}
 </style>
 </head>
 <body>
@@ -300,10 +392,10 @@ html:has(#aboutDlg[open]){overflow:hidden}
   <div class="stdrib" role="note"><span>Supported ULDs:</span><b>PMC • PAG • PGA • AKE • AKH</b><span aria-hidden="true">|</span><span>Contours from IATA ULD standards · DG segregation per IATA DGR table 9.3.A</span></div>
 </section>
 
-<a href="/aircraft-data" style="display:flex;align-items:center;gap:14px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 20px;text-decoration:none;color:var(--fg);box-shadow:0 2px 5px -1px rgba(50,50,93,.12)">
-  <span style="width:44px;height:44px;border-radius:12px;background:rgba(99,91,255,.12);color:var(--link);display:grid;place-items:center;font-size:22px;flex:none" aria-hidden="true">✈</span>
-  <span style="flex:1;min-width:0"><b style="font-family:var(--display);font-size:22px;font-weight:600">Aircraft &amp; ULD data</b><br><span style="color:var(--muted);font-size:14px">Cargo doors, holds, contours, bulk volumes and ULD types for 13 active aircraft, with sources.</span></span>
-  <span style="color:var(--link);font-weight:600">Open →</span>
+<a class="datacard" href="/aircraft-data">
+  <span class="dc-ic" aria-hidden="true">✈</span>
+  <span class="dc-tx"><b>Aircraft &amp; ULD data</b><br><span>Cargo doors, holds, contours, bulk volumes and ULD types for 13 active aircraft, with sources.</span></span>
+  <span class="dc-go">Open <span aria-hidden="true">→</span></span>
 </a>
 
 <section id="contact" class="brief" aria-labelledby="briefT">
