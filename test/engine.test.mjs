@@ -433,13 +433,14 @@ test("a user max payload for the aircraft is respected (lower and higher than th
   assert.equal(withPayload("B747-8F", 50000, () => planRun("B777F", lowCharter(7, 20)).p.pay), 102000, "a figure for another aircraft does not apply");
 });
 
-test("777F heavy charter of low pieces: lower-deck pallets fill all 27 main-deck positions two abreast", () => {
+test("777F heavy charter of low pieces, positions the limit: 27 main-deck pallets two abreast, 10 lower-deck", () => {
   const list = lowCharter(7);
   assert.ok(Math.abs(list.reduce((s, x) => s + x.wt, 0) - 200000) < 5000, "about 200 t booked");
   // a high user payload, so the slot model (not the payload) decides how many pallets go on the main deck
   const { b, p } = withPayload("B777F", 250000, () => planRun("B777F", list));
   const placed = b.ulds.filter((u) => u.pos), main = placed.filter((u) => u.blk.c === "main"), lower = placed.filter((u) => u.blk.c !== "main");
-  assert.ok(main.every((u) => u.type === "PMCL"), "all built as lower-deck pallets");
+  assert.ok(b.capLow && main.every((u) => ULD[u.type].main), "positions are the limit: the main deck gets main-deck pallets (taller, fuller), not lower-deck ones");
+  assert.ok(lower.every((u) => u.type === "PMCL"), "lower deck: lower-deck pallets");
   assert.equal(main.length, 27, `main deck takes 27 pallets (got ${main.length})`);
   assert.equal(lower.length, 10, `lower deck takes 10 pallets (got ${lower.length})`);
   const rows = mainRows(b);
@@ -810,4 +811,17 @@ test("narrow-body bulk: a 342 cm crate is not loaded loose and not recommended f
   const r = recommend([crate]);
   assert.ok(r.best && r.best.ac.g !== "narrow", `recommended: ${r.best && r.best.ac.id}`);
   assert.equal(planRun("A320neo", [{ ...crate, id: "n2", l: 200 }]).b.offload.length, 0, "a 200 cm piece still goes in the bulk hold");
+});
+
+// ---------- positions the limit, payload to spare: main-deck pallets stacked to the 300 cm contour ----------
+test("777F, 72 t of 132 cm skids: lower-deck pallets capped at the 10 lower positions, stacked main-deck pallets, nothing left behind", () => {
+  const L = [[200, 51003.3, 100, 120, 132], [2, 127.5, 100, 120, 33], [6, 1669.2, 100, 120, 144], [20, 4917.7, 102, 122, 132], [15, 3408.8, 102, 122, 122],
+    [11, 2173.5, 100, 120, 110], [11, 2202, 100, 120, 125], [9, 886, 102, 122, 37], [18, 5843, 102, 122, 122]].map(([pcs, wt, l, w, h], i) => ({ id: "k" + i, awb: "000-1825341" + i, nat: "Skids", pcs, wt, l, w, h }));
+  const { b, p } = planRun("B777F", L);
+  assert.ok(b.capLow, "rebuilt because positions, not payload, were the limit");
+  assert.equal(b.ulds.filter((u) => u.type === "PMCL").length, 10, "as many lower-deck pallets as lower-deck positions");
+  assert.equal(b.offload.length, 0, "every ULD has a position");
+  assert.equal(Math.round(p.onBoard), 72231, "all 72,231 kg on board");
+  assert.ok(b.ulds.some((u) => u.type === "PMC7" && packItems("PMC7", u.items).top > 200), "main-deck pallets stacked above 2 m");
+  assert.ok(p.index >= setting("rIdxF") && p.index <= setting("rIdxA"), `balance index ${p.index.toFixed(1)} inside the limits`);
 });

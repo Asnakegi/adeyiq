@@ -515,7 +515,7 @@ for (const p of ["/", "/build", "/hold-view", "/aircraft-data", "/privacy"]) {
 }
 await send("Emulation.clearDeviceMetricsOverride");
 
-console.log("\nFull 777F charter, 300 pieces: 27 main + 10 lower positions full, 2 lower-deck pallets offloaded, in balance");
+console.log("\nFull 777F charter, 300 pieces: 27 main + 10 lower positions full, 1 pallet offloaded, in balance");
 await go("/build");
 await js(`localStorage.clear()`);
 await go("/build");
@@ -541,7 +541,7 @@ const cr = await js(`(async()=>{const s=document.getElementById('acSel');s.value
   return {st2:document.getElementById('st2s').textContent,main:rows.filter(r=>/ Main [A-N][LRP] /.test(r)).length,lower:rows.filter(r=>/ (1\\d|3\\d)P /.test(r)).length,facts:document.getElementById('facts').textContent}})()`);
 check(/main deck 27 pallet positions/.test(cr.facts) && /or 10 pallet positions/.test(cr.facts), `777F has 27 main-deck and 10 lower-deck pallet positions (${cr.facts.slice(0, 150)})`);
 check(cr.main === 27 && cr.lower === 10, `all 37 positions used: 27 main deck, 10 lower deck (main ${cr.main}, lower ${cr.lower})`);
-check(cr.st2 === "Balanced ✓ · 2 offloaded", `full freighter in balance, the 2 pallets without a position reported (${cr.st2})`);
+check(cr.st2 === "Balanced ✓ · 1 offloaded", `full freighter in balance, the 1 pallet without a position reported: fuller main-deck pallets when positions are the limit (${cr.st2})`);
 // 20 ft PGA pallets need two rows side by side: balancing single pallets must not leave them without room
 await go("/build");
 await js(`localStorage.clear()`);

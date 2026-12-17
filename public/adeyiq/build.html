@@ -949,7 +949,7 @@ function hubSave(){try{localStorage.setItem(HUBK,JSON.stringify(HUB))}catch(e){}
 /* ---------- build ULDs ---------- */
 /* the cargo being built: all of it, or the cargo of the outbound flight picked in the hub plan */
 const cargoOf=()=>typeof HUB!=='undefined'&&HUB.on&&HUB.sel?ships.filter(s=>(HUBA[s.id]||{}).f===HUB.sel):ships;
-function buildUlds(){const ships=cargoOf();LDO=new Set();
+function buildUlds(capLow){const ships=cargoOf();LDO=new Set();
   const ac=acNow(),g=ac.g,eff=R('rEff')/100,ulds=[],offload=[],bulkLoads=[],apart=[];let n=0;
   const newUld=t=>{const T=ULD[t];const u={id:`${t.startsWith('PMC')?'PMC':t}${String(++n).padStart(3,'0')}`,type:t,items:[],kg:0,m3:0,max:R(T.maxKey),cap:T.vol*eff,h:T.h,flags:new Set()};ulds.push(u);return u};
   const pax=g!=='freighter';
@@ -967,6 +967,10 @@ function buildUlds(){const ships=cargoOf();LDO=new Set();
   /* space a ULD type would use for the remaining pieces: ULDs needed × usable volume (5 AKE = 21.5 m³ loses to 1 PMC = 11.5 m³) */
   function spaceCost(t,s,left){let n=0,rest=left;while(rest>0&&n<6){const k=fitCount(blank(t),s,rest);if(k<=0)return{n:Infinity,cost:Infinity};rest-=k;n++}
     if(rest>0)n+=Math.ceil(rest*s.l*s.w*s.h/1e6/(ULD[t].vol*eff));return{n,cost:n*ULD[t].vol}}
+  /* freighters short of positions (see the end): lower-deck pallets only up to the lower-deck pallet positions, since a lower-deck
+     pallet beyond them takes a main-deck position where a main-deck pallet (up to 300 cm, stacked) carries more; then the
+     main-deck type needing fewest pallets wins */
+  const lowN=g==='freighter'&&ac.low&&ac.main?['fwd','aft'].reduce((t,k)=>t+(ac.low[k].pal||Math.floor(ac.low[k].rows*156/244)),0):0,lowCap=capLow?lowN:Infinity;
   function place(s,types){let left=s.pcs;
     while(left>0){const ok=u=>!u.excl&&types.includes(u.type)&&u.h>=s.h&&u.items.every(i=>!conflict(i.s,s));
       /* 1 · spare space in ULDs already built: prefer one that takes all remaining pieces, else the one that takes most */
@@ -974,7 +978,8 @@ function buildUlds(){const ships=cargoOf();LDO=new Set();
       for(const u of cands){const k=fitCount(u,s,left);if(k===left){best=u;bk=k;break}if(k>bk){best=u;bk=k}}
       if(best){add(best,s,bk);left-=bk;continue}
       /* 2 · a new ULD: the type that uses the least space for what is left */
-      const opts=types.filter(t=>ULD[t].h>=s.h).map(t=>Object.assign({t},spaceCost(t,s,left))).filter(o=>isFinite(o.cost)).sort((a,b)=>a.cost-b.cost||a.n-b.n);
+      const lowFull=ulds.filter(u=>u.type==='PMCL').length>=lowCap,tt=lowFull&&types.some(t=>t!=='PMCL')?types.filter(t=>t!=='PMCL'):types;
+      const opts=tt.filter(t=>ULD[t].h>=s.h).map(t=>Object.assign({t},spaceCost(t,s,left))).filter(o=>isFinite(o.cost)).sort(lowFull?(a,b)=>a.n-b.n||a.cost-b.cost:(a,b)=>a.cost-b.cost||a.n-b.n);
       if(!opts.length){offload.push({s,why:whyNoFit(s,types,left)});return}
       const u=newUld(opts[0].t),k=fitCount(u,s,left);add(u,s,k);left-=k}}
   const tname=t=>ULD[t].name.replace(' · lower deck',' (lower deck)').replace(' · main deck',' (main deck)');
@@ -1035,7 +1040,7 @@ function buildUlds(){const ships=cargoOf();LDO=new Set();
      the move is kept only when every piece finds room (weight, volume, 3D contour, DG segregation) */
   const merged=[],autoU=u=>!u.excl&&!u.manual;
   for(let pass=0;pass<2;pass++){let changed=false;
-    for(const src of ulds.filter(autoU).sort((a,b)=>a.m3-b.m3)){
+    for(const src of ulds.filter(u=>autoU(u)&&!(capLow&&u.type==='PMCL')).sort((a,b)=>a.m3-b.m3)){
       const targets=ulds.filter(t=>t!==src&&autoU(t));if(!targets.length||overBudget())continue;
       if(src.m3>targets.reduce((a,t)=>a+Math.max(0,t.cap-t.m3),0)+1e-9||src.kg>targets.reduce((a,t)=>a+Math.max(0,t.max-t.kg),0)+1e-9)continue;
       const snap=targets.map(t=>({t,items:t.items.map(i=>({s:i.s,p:i.p})),kg:t.kg,m3:t.m3,flags:new Set(t.flags)}));let ok=true;
@@ -1058,7 +1063,10 @@ function buildUlds(){const ships=cargoOf();LDO=new Set();
   ships.forEach((a,i)=>ships.slice(i+1).forEach(b=>{const c=conflict(a,b);if(c)apart.push({a,b,c})}));
   let bulk=null;if(g==='narrow'){bulk=Object.entries(ac.bulkHolds).map(([k,v])=>({k,m3:v.m3*eff,kg:v.kg,used:0,usedKg:0,items:[]}));
     bulkLoads.forEach(s=>{const v=volM3(s);const h=bulk.filter(h=>h.items.every(i=>!conflict(i,s))).sort((a,b)=>a.usedKg/a.kg-b.usedKg/b.kg).find(h=>h.used+v<=h.m3&&h.usedKg+s.wt<=h.kg);if(h){h.items.push(s);h.used+=v;h.usedKg+=s.wt}else offload.push({s,why:`no room left in the bulk holds: ${bulk.map(h=>`${BULKN?BULKN[h.k]||h.k:h.k} ${fmt(h.usedKg)}/${fmt(h.kg)} kg, ${fmt(h.used,1)}/${fmt(h.m3,1)} m³`).join('; ')}`})})}
-  return{ac,ulds,offload,apart,bulk,manualWarn,merged};
+  /* positions, not payload, are the limit: more ULDs than pallet positions while the cargo is within the max payload.
+     Build again with the lower-deck pallets capped so the main deck gets taller, fuller pallets. */
+  if(!capLow&&lowN&&ulds.length>mainPos(ac)+lowN&&ulds.reduce((t,u)=>t+u.kg,0)<=payMax(ac))return buildUlds(true);
+  return{ac,ulds,offload,apart,bulk,manualWarn,merged,capLow:!!capLow};
 }
 /* ---------- load plan + balance ---------- */
 /* Module 2 step 3: when cargo must stay behind, revenue first keeps Contract and Mail, then loads the highest-revenue ULDs
