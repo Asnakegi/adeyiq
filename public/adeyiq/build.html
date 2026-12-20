@@ -480,9 +480,10 @@ body:not(.hubon) .hubf{display:none!important}
     <label title="Added to the higher of gross and volumetric weight">Lower-deck overhang charge %<input id="rLdOhg" type="number" value="25"></label>
     <label title="Longest loose piece a narrow-body bulk hold takes: it must turn through the small door into the hold. Placeholder: use your aircraft's door loading chart">Narrow-body bulk max piece length cm<input id="rNbMax" type="number" value="250"></label>
     <label>Lower-deck pallet max kg<input id="rPmcL" type="number" value="4626"></label>
-    <label>Main-deck pallet max kg<input id="rPmcM" type="number" value="6804"></label>
+    <label>Main-deck pallet max kg<input id="rPmcM" type="number" value="6674"></label>
+    <label>88 in pallet (PAJ) max kg<input id="rPaj" type="number" value="6684"></label>
     <label>737 freighter pallet max kg<input id="rPagN" type="number" value="2500"></label>
-    <label>PGA 20 ft max kg<input id="rPga" type="number" value="11340"></label>
+    <label>PGA 20 ft max kg<input id="rPga" type="number" value="13065"></label>
     <label>Balance fwd limit<input id="rIdxF" type="number" value="-60"></label>
     <label>Balance aft limit<input id="rIdxA" type="number" value="60"></label>
   </div>
@@ -537,14 +538,19 @@ function savedFlash(){const s=$('saved');s.classList.add('on');clearTimeout(save
 const DG=[['','No DG'],['1','1 · Explosives'],['1.4S','1.4S · Explosives (S)'],['2.1','2.1 · Flammable gas'],['2.2','2.2 · Non-flammable gas'],['2.3','2.3 · Toxic gas'],['3','3 · Flammable liquid'],['4.1','4.1 · Flammable solid'],['4.2','4.2 · Spontaneously combustible'],['4.3','4.3 · Dangerous when wet'],['5.1','5.1 · Oxidizer'],['5.2','5.2 · Organic peroxide'],['6.1','6.1 · Toxic'],['6.2','6.2 · Infectious'],['7','7 · Radioactive'],['8','8 · Corrosive'],['9','9 · Miscellaneous']];
 $('sDg').innerHTML=DG.map(([v,t])=>`<option value="${v}">${t}</option>`).join('');
 const CAO_UN=['UN3480','UN3090'];
+/* tare kg: typical ULD master-data figures (PMC 130, PAJ 120, PGA 543); AKE, AKH and PAG are typical figures (assumed).
+   PAJ = 88 x 125 in (224 x 318 cm) main-deck pallet in three contour heights. */
 const ULD={
-  AKE:{name:'AKE container',contour:'LD3 contour 163 cm',h:160,vol:4.3,maxKey:'rAke',len:156,half:true,W:201,Dp:153,H:163,prof:[[45,0],[201,0],[201,163],[0,163],[0,64]]},
-  AKH:{name:'AKH container',contour:'LD3-45 contour 114 cm',h:110,vol:3.5,maxKey:'rAkh',len:156,half:true,W:156,Dp:153,H:114,prof:[[0,0],[156,0],[156,114],[0,114]]},
-  PMCL:{name:'PMC pallet · lower deck',contour:'Lower-deck contour 163 cm',h:160,vol:11.5,maxKey:'rPmcL',len:244,W:318,Dp:244,H:163,prof:[[0,0],[318,0],[318,140],[300,163],[18,163],[0,140]]},
-  PMC6:{name:'PMC pallet · main deck',contour:'Main-deck Q6 contour 244 cm',h:244,vol:17,maxKey:'rPmcM',len:318,main:true,W:318,Dp:244,H:244,prof:[[0,0],[318,0],[318,160],[250,244],[0,244]]},
-  PAGN:{name:'PAG pallet · 737 freighter main deck',contour:'737 freighter main-deck contour 208 cm',h:205,vol:11,maxKey:'rPagN',len:224,main:true,W:318,Dp:224,H:208,prof:[[0,0],[318,0],[318,150],[268,208],[50,208],[0,150]]},
-  PMC7:{name:'PMC pallet · main deck',contour:'Main-deck Q7 contour 300 cm',h:300,vol:21,maxKey:'rPmcM',len:318,main:true,W:318,Dp:244,H:300,prof:[[0,0],[318,0],[318,200],[250,300],[0,300]]},
-  PGA:{name:'PGA 20 ft pallet · main deck',contour:'20 ft pallet, 300 cm contour',h:300,vol:40,maxKey:'rPga',len:606,main:true,W:244,Dp:606,H:300,prof:[[0,0],[244,0],[244,220],[200,300],[0,300]]}
+  AKE:{name:'AKE container',tare:80,contour:'LD3 contour 163 cm',h:160,vol:4.3,maxKey:'rAke',len:156,half:true,W:201,Dp:153,H:163,prof:[[45,0],[201,0],[201,163],[0,163],[0,64]]},
+  AKH:{name:'AKH container',tare:70,contour:'LD3-45 contour 114 cm',h:110,vol:3.5,maxKey:'rAkh',len:156,half:true,W:156,Dp:153,H:114,prof:[[0,0],[156,0],[156,114],[0,114]]},
+  PMCL:{name:'PMC pallet · lower deck',tare:130,contour:'Lower-deck contour 163 cm',h:160,vol:11.4,maxKey:'rPmcL',len:244,W:318,Dp:244,H:163,prof:[[0,0],[318,0],[318,140],[300,163],[18,163],[0,140]]},
+  PMC6:{name:'PMC pallet · main deck',tare:130,contour:'Main-deck Q6 contour 244 cm',h:244,vol:17.2,maxKey:'rPmcM',len:318,main:true,W:318,Dp:244,H:244,prof:[[0,0],[318,0],[318,160],[250,244],[0,244]]},
+  PAGN:{name:'PAG pallet · 737 freighter main deck',tare:110,contour:'737 freighter main-deck contour 208 cm',h:205,vol:11,maxKey:'rPagN',len:224,main:true,W:318,Dp:224,H:208,prof:[[0,0],[318,0],[318,150],[268,208],[50,208],[0,150]]},
+  PMC7:{name:'PMC pallet · main deck',tare:130,contour:'Main-deck Q7 contour 300 cm',h:300,vol:21.2,maxKey:'rPmcM',len:318,main:true,W:318,Dp:244,H:300,prof:[[0,0],[318,0],[318,200],[250,300],[0,300]]},
+  PGA:{name:'PGA 20 ft pallet · main deck',tare:543,contour:'20 ft pallet, 244 cm (96 in) contour',h:244,vol:33.3,maxKey:'rPga',len:606,main:true,W:244,Dp:606,H:244,prof:[[0,0],[244,0],[244,180],[200,244],[0,244]]},
+  PAJ5:{name:'PAJ 88 in pallet · main deck',tare:120,contour:'88 in pallet, 218 cm contour',h:218,vol:14,maxKey:'rPaj',len:318,main:true,W:318,Dp:224,H:218,prof:[[0,0],[318,0],[318,150],[250,218],[0,218]]},
+  PAJ6:{name:'PAJ 88 in pallet · main deck',tare:120,contour:'88 in pallet, 244 cm contour',h:244,vol:15.7,maxKey:'rPaj',len:318,main:true,W:318,Dp:224,H:244,prof:[[0,0],[318,0],[318,160],[250,244],[0,244]]},
+  PAJ7:{name:'PAJ 88 in pallet · main deck',tare:120,contour:'88 in pallet, 300 cm contour',h:300,vol:19.3,maxKey:'rPaj',len:318,main:true,W:318,Dp:224,H:300,prof:[[0,0],[318,0],[318,200],[250,300],[0,300]]}
 };
 /* pay: maximum cargo payload in kg (placeholder: rounded public figures for freighters, a typical belly-cargo figure for
    passenger aircraft). The user can type their airline's figure for the flight; it is kept in this browser only. */
@@ -840,7 +846,7 @@ function parseCSV(t){t=String(t).replace(/^\uFEFF/,'');const head=t.split('\n').
 function mk(o){let dg=String(o.dg||'').trim().replace(/^class\s*/i,'').toUpperCase();if(/^1\.[1-6][A-L]?$/.test(dg))dg=dg==='1.4S'?'1.4S':'1';const known=DG.map(d=>d[0]);dg=known.includes(dg)?dg:'';
   const cap=(v,n)=>String(v==null?'':v).slice(0,n),code=v=>String(v==null?'':v).toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,5);
   const sub=dg?[...new Set((Array.isArray(o.sub)?o.sub:String(o.sub||'').split(/[,;/\s]+/)).map(v=>{v=String(v).trim().replace(/^class/i,'').toUpperCase();return/^1\.[1-6][A-L]?$/.test(v)&&v!=='1.4S'?'1':v}).filter(v=>v&&v!==dg&&known.includes(v)))].slice(0,4):[];
-  return{id:o.id||uid(),awb:cap(o.awb,40),pcs:Math.max(1,Math.round(o.pcs||1)),l:+o.l||0,w:+o.w||0,h:+o.h||0,wt:+o.wt||0,nat:cap(o.nat,200),shc:(Array.isArray(o.shc)?o.shc:String(o.shc||'').split(/[,\s;/]+/)).map(x=>cap(x,8).trim().toUpperCase()).filter(Boolean).slice(0,12),dg,sub,un:cap(o.un,12).toUpperCase().replace(/^(\d{4})$/,'UN$1'),excl:!!o.excl,ohg:Math.max(0,Math.min(100,+o.ohg||0)),pin:/^(PMC|AKE):\d+$/.test(o.pin||'')?o.pin:'',eng:!!o.eng,cl:!!o.cl,deck:(v=>/^(main|md|upper|m)$|^main/.test(v)?'main':/^(lower|low|ld|belly|l)$|^lower/.test(v)?'lower':'')(String(o.deck||'').trim().toLowerCase()),rate:Math.round(Math.max(0,Math.min(100000,Number(String(o.rate==null?'':o.rate).replace(',','.'))||0))*100)/100,prio:(p=>/^(mail|mal|post)/.test(p)?'mail':/^(contract|allot|alt|bsa|guarant|block)/.test(p)?'contract':/^(standby|stand-by|stand by|sby|stb)/.test(p)?'standby':'')(String(o.prio||'').trim().toLowerCase()),org:code(o.org),dst:code(o.dst),inb:cap(o.inb,12).trim().toUpperCase(),rdy:/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(o.rdy||'')?o.rdy:'',st:(v=>/^(book|bkd|expect|pend|plan|en ?route|in ?flight)/.test(v)?'booked':/^(arr|rcv|recei|rcs|rcf|on ?hand|at ?hub|ok)/.test(v)?'arrived':'')(String(o.st||'').trim().toLowerCase()),thr:!!o.thr,act:cap(o.act,20).toUpperCase().replace(/[^A-Z0-9-]/g,''),at:o.at||new Date().toISOString()}}
+  return{id:o.id||uid(),awb:cap(o.awb,40),pcs:Math.max(1,Math.round(o.pcs||1)),l:+o.l||0,w:+o.w||0,h:+o.h||0,wt:+o.wt||0,nat:cap(o.nat,200),shc:(Array.isArray(o.shc)?o.shc:String(o.shc||'').split(/[,\s;/]+/)).map(x=>cap(x,8).trim().toUpperCase()).filter(Boolean).slice(0,12),dg,sub,un:cap(o.un,12).toUpperCase().replace(/^(\d{4})$/,'UN$1'),excl:!!o.excl,ohg:Math.max(0,Math.min(100,+o.ohg||0)),pin:/^(PMC|PAJ|AKE):\d+$/.test(o.pin||'')?o.pin:'',eng:!!o.eng,cl:!!o.cl,deck:(v=>/^(main|md|upper|m)$|^main/.test(v)?'main':/^(lower|low|ld|belly|l)$|^lower/.test(v)?'lower':'')(String(o.deck||'').trim().toLowerCase()),rate:Math.round(Math.max(0,Math.min(100000,Number(String(o.rate==null?'':o.rate).replace(',','.'))||0))*100)/100,prio:(p=>/^(mail|mal|post)/.test(p)?'mail':/^(contract|allot|alt|bsa|guarant|block)/.test(p)?'contract':/^(standby|stand-by|stand by|sby|stb)/.test(p)?'standby':'')(String(o.prio||'').trim().toLowerCase()),org:code(o.org),dst:code(o.dst),inb:cap(o.inb,12).trim().toUpperCase(),rdy:/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(o.rdy||'')?o.rdy:'',st:(v=>/^(book|bkd|expect|pend|plan|en ?route|in ?flight)/.test(v)?'booked':/^(arr|rcv|recei|rcs|rcf|on ?hand|at ?hub|ok)/.test(v)?'arrived':'')(String(o.st||'').trim().toLowerCase()),thr:!!o.thr,act:cap(o.act,20).toUpperCase().replace(/[^A-Z0-9-]/g,''),at:o.at||new Date().toISOString()}}
 /* Module 2 rate sheet: one line per rate with a Rate per kg column and any of AWB, SHC, Goods and Priority. A line matches a
    shipment when every filled match column fits (AWB exact, all SHC codes present, the goods words inside the goods text);
    the most specific line wins (AWB, then SHC, then goods); a line with no match columns is the default rate. */
@@ -858,8 +864,8 @@ function rsMatch(lines,s){let best=null,bs=-1;const awb=String(s.awb||'').replac
     const sc=(l.awb?100:0)+(l.shc.length?10:0)+(l.nat?1:0);if(sc>bs){best=l;bs=sc}}return best}
 /* manual placement: "Load on" choices */
 function pinOptions(cur){const used=[...new Set(ships.map(s=>s.pin).filter(Boolean))].sort();const next=k=>k+':'+(1+Math.max(0,...used.filter(p=>p.startsWith(k)).map(p=>+p.split(':')[1])));
-  const label=p=>{const[k,n]=p.split(':');return k==='PMC'?`Manual pallet ${n}`:`Manual container ${n}`};
-  const opts=[['','Auto-Assign ULD'],...used.map(p=>[p,label(p)]),[next('PMC'),'+ New manual pallet'],[next('AKE'),'+ New manual container']];
+  const label=p=>{const[k,n]=p.split(':');return k==='PMC'?`Manual pallet ${n}`:k==='PAJ'?`Manual 88 in pallet ${n}`:`Manual container ${n}`};
+  const opts=[['','Auto-Assign ULD'],...used.map(p=>[p,label(p)]),[next('PMC'),'+ New manual pallet'],[next('PAJ'),'+ New manual 88 in pallet (PAJ)'],[next('AKE'),'+ New manual container']];
   if(cur&&!opts.some(o=>o[0]===cur))opts.splice(1,0,[cur,label(cur)]);
   return opts.map(([v,t])=>`<option value="${v}"${v===cur?' selected':''}>${t}</option>`).join('')}
 async function updateShip(id,patch){const s=ships.find(x=>x.id===id);if(!s)return;Object.assign(s,patch);
@@ -1010,7 +1016,7 @@ function buildUlds(capLow){const ships=cargoOf();LDO=new Set();
     /* freighter: a hand-placed pallet whose cargo is all set to Lower deck is a lower-deck PMC; otherwise the first main-deck
        contour that takes all its pieces (so 9 stacked 132 cm skids get the 300 cm contour, not the 244 cm one) */
     else if(twoDecks(ac)&&list.every(s=>s.deck==='lower'))t='PMCL';
-    else{const MT=mainTypes(ac),mh=Math.max(...list.map(s=>s.h)),items=list.map(s=>({s,p:s.pcs}));t=list.some(longPiece)?(ac.noPGA?null:'PGA'):(MT.find(x=>ULD[x].h>=mh&&packFast(x,items).notShown===0)||MT.find(x=>ULD[x].h>=mh)||MT[MT.length-1])}
+    else{const top=Math.max(...mainTypes(ac).map(x=>ULD[x].h)),pj=['PAJ5','PAJ6','PAJ7'].filter(x=>ULD[x].h<=top),MT=kind==='PAJ'&&pj.length?pj:mainTypes(ac),mh=Math.max(...list.map(s=>s.h)),items=list.map(s=>({s,p:s.pcs}));t=list.some(longPiece)?(ac.noPGA?null:'PGA'):(MT.find(x=>ULD[x].h>=mh&&packFast(x,items).notShown===0)||MT.find(x=>ULD[x].h>=mh)||MT[MT.length-1])}
     if(kind==='AKE'&&g==='freighter'&&!ac.low)t=null;
     /* the aircraft has no ULD of the chosen kind: AdeyIQ places the cargo automatically instead of offloading it */
     if(!t){list.forEach(s=>autoFallback.add(s));manualWarn.push(`${kind==='AKE'?'Manual container':'Manual pallet'} ${num}: the ${ac.name} has no ${kind==='AKE'?'containers':'pallets'}, so AdeyIQ placed this cargo automatically`);return}
@@ -1184,20 +1190,21 @@ function planCore(b,ord,bind){
    AdeyIQ replays the real build-up (each real ULD as a hand-placed pallet or container) and compares it with its own plan of
    the same cargo: more weight on board, or the same weight on fewer ULDs, is better. Where the replay cannot match the real
    ULD (pieces that do not fit in one, over a limit, no position) AdeyIQ has something to learn. */
-const actKind=a=>/^(AK|AL|AV|AA|AM|DP|DQ|DK|RK|RA|HM)/.test(a)?'AKE':'PMC';
-const uldLabel=t=>t==='PMCL'?'PMC lower deck':/^PMC/.test(t)?'PMC main deck':t;
+const actKind=a=>/^(AK|AL|AV|DP|DQ|DK|RK|RA)/.test(a)?'AKE':/^(PAJ|P1P|AAA|AAY)/.test(a)?'PAJ':'PMC';
+const actTare=a=>ULD[{AKE:'AKE',PAJ:'PAJ6',PMC:'PMC6'}[actKind(a)]].tare;
+const uldLabel=t=>t==='PMCL'?'PMC lower deck':/^PMC/.test(t)?'PMC main deck':/^PAJ/.test(t)?'PAJ 88 in':t;
 function learnRun(B,Q){const all=cargoOf(),flown=all.filter(s=>s.act);if(!flown.length)return null;
   if(!B){B=buildUlds();Q=planLoad(B)}
-  const acts=[...new Set(flown.map(s=>s.act))],n={PMC:0,AKE:0},pinOf={},actOf={};
+  const acts=[...new Set(flown.map(s=>s.act))],n={PMC:0,PAJ:0,AKE:0},pinOf={},actOf={};
   acts.forEach(a=>{const k=actKind(a),i=++n[k];pinOf[a]=k+':'+i;actOf[k+'-M'+i]=a});
   const keep=ships,ldo=LDO,pins=new Map(flown.map(s=>[s,s.pin]));let A,P;
   try{flown.forEach(s=>s.pin=pinOf[s.act]);ships=flown;A=buildUlds();P=planLoad(A)}finally{ships=keep;LDO=ldo;pins.forEach((p,s)=>s.pin=p)}
-  const real=x=>String(x).replace(/\b(PMC|AKE)-M(\d+)([a-z]?)\b/g,(m,k,i,c)=>(actOf[k+'-M'+i]||m)+(c?' (extra '+c+')':'')),sum=(l,f)=>l.reduce((t,x)=>t+f(x),0);
+  const real=x=>String(x).replace(/\b(PMC|PAJ|AKE)-M(\d+)([a-z]?)\b/g,(m,k,i,c)=>(actOf[k+'-M'+i]||m)+(c?' (extra '+c+')':'')),sum=(l,f)=>l.reduce((t,x)=>t+f(x),0);
   const onPcs=(b,p)=>sum(b.ulds.filter(u=>u.pos||!p.C.length),u=>sum(u.items,i=>i.p))+sum(b.bulk||[],h=>sum(h.items,x=>x.pcs||0));
   const types=l=>{const c={};l.forEach(t=>c[t]=(c[t]||0)+1);return Object.entries(c).sort((a,b)=>b[1]-a[1]).map(([t,k])=>k+' × '+t).join(', ')};
   const lo=R('rIdxF'),hi=R('rIdxA'),inLim=p=>!!p&&p.C.length>0&&p.index>=lo&&p.index<=hi;
-  const r={ulds:acts.length,types:types(acts.map(a=>actKind(a)==='AKE'?'AKE':'Pallet')),kg:sum(flown,s=>s.wt),pcs:sum(flown,s=>s.pcs),index:P.C.length?P.index:null,bal:inLim(P)};
-  const BU=B.ulds.filter(u=>u.pos||!P.C.length),a={ulds:BU.length,types:types(BU.map(u=>uldLabel(u.type))),kg:Q.onBoard,pcs:onPcs(B,Q),index:Q.C.length?Q.index:null,bal:inLim(Q)};
+  const r={ulds:acts.length,types:types(acts.map(a=>({AKE:'AKE',PAJ:'PAJ 88 in',PMC:'Pallet'})[actKind(a)])),tare:sum(acts,actTare),kg:sum(flown,s=>s.wt),pcs:sum(flown,s=>s.pcs),index:P.C.length?P.index:null,bal:inLim(P)};
+  const BU=B.ulds.filter(u=>u.pos||!P.C.length),a={ulds:BU.length,types:types(BU.map(u=>uldLabel(u.type))),tare:sum(BU,u=>ULD[u.type].tare||0),kg:Q.onBoard,pcs:onPcs(B,Q),index:Q.C.length?Q.index:null,bal:inLim(Q)};
   const issues=[];A.ulds.filter(u=>u.manual&&u.cont).forEach(u=>{const b=A.ulds.find(x=>x.id===u.cont);if(b&&!issues.some(i=>i.u===b.id))issues.push({u:b.id,k:'pack',t:`${real(b.id)}: AdeyIQ could not fit its ${sum(A.ulds.filter(x=>x.id===b.id||x.cont===b.id),x=>sum(x.items,i=>i.p))} pieces in one ${uldLabel(b.type)}; the real build did. The packer has to learn this build-up`})});
   A.manualWarn.filter(w=>!/did not fit in one/.test(w)).forEach(w=>issues.push({k:/over the .* kg limit|heavier/.test(w)?'limit':'check',t:real(w)}));
   A.offload.filter(o=>o.uld).forEach(o=>issues.push({k:'pos',t:`${real(o.uld.id)} was not loaded in the replay: ${o.why}`}));
@@ -1337,6 +1344,7 @@ function learnDraw(){const L=LEARN,p=$('learnPanel');if(!p)return;p.hidden=!L;if
   <tr><td>ULD types</td><td>${esc(r.types)}</td><td>${esc(a.types)}</td><td></td></tr>
   <tr><td>Weight on board</td><td>${fmt(r.kg)} kg</td><td>${fmt(a.kg)} kg</td>${d(r.kg,a.kg,'kg','more')}</tr>
   <tr><td>Pieces on board</td><td>${fmt(r.pcs)}</td><td>${fmt(a.pcs)}</td>${d(r.pcs,a.pcs,'','more')}</tr>
+  <tr><td>ULD tare</td><td>${fmt(r.tare)} kg</td><td>${fmt(a.tare)} kg</td>${d(r.tare,a.tare,'kg','less')}</tr>
   <tr><td>kg per ULD</td><td>${fmt(r.kg/Math.max(1,r.ulds))}</td><td>${fmt(a.kg/Math.max(1,a.ulds))}</td>${d(r.kg/Math.max(1,r.ulds),a.kg/Math.max(1,a.ulds),'kg','more')}</tr>
   <tr><td>Balance index</td><td>${bal(r.index,r.bal)}</td><td>${bal(a.index,a.bal)}</td><td></td></tr></tbody></table></div>
   ${L.issues.length?`<p class="lab" style="margin-top:10px">What AdeyIQ has to learn from this flight</p><ul class="lrList">${L.issues.slice(0,12).map(i=>`<li>${esc(i.t)}</li>`).join('')}${L.issues.length>12?`<li>… and ${L.issues.length-12} more</li>`:''}</ul>`:''}
@@ -1673,7 +1681,7 @@ function uldTip(u){return `<div style="margin-top:6px"><span class="mono">${u.po
 const A1=.92,B1=.22,A2=.5,B2=.4,DV=[1,-A2/A1,B2+(A2/A1)*B1];
 function inProf(u){switch(u.type){
   case'AKE':return{p:ULD.AKE.prof,W:201,Dp:153,H:163};case'AKH':return{p:ULD.AKH.prof,W:156,Dp:153,H:114};case'PMCL':return u.blk&&u.blk.c==='main'?{p:[[0,0],[244,0],[244,140],[226,163],[18,163],[0,140]],W:244,Dp:318,H:163}:{p:ULD.PMCL.prof,W:318,Dp:244,H:163};
-  case'PAGN':return{p:ULD.PAGN.prof,W:318,Dp:224,H:208};case'PGA':return{p:[[0,0],[244,0],[244,220],[200,300],[0,300]],W:244,Dp:606,H:300};case'PMC7':return{p:[[0,0],[244,0],[244,200],[180,300],[0,300]],W:244,Dp:318,H:300};
+  case'PAGN':return{p:ULD.PAGN.prof,W:318,Dp:224,H:208};case'PGA':return{p:[[0,0],[244,0],[244,180],[200,244],[0,244]],W:244,Dp:606,H:244};case'PAJ5':return{p:[[0,0],[224,0],[224,150],[160,218],[0,218]],W:224,Dp:318,H:218};case'PAJ6':return{p:[[0,0],[224,0],[224,160],[160,244],[0,244]],W:224,Dp:318,H:244};case'PAJ7':return{p:[[0,0],[224,0],[224,200],[160,300],[0,300]],W:224,Dp:318,H:300};case'PMC7':return{p:[[0,0],[244,0],[244,200],[180,300],[0,300]],W:244,Dp:318,H:300};
   default:return{p:[[0,0],[244,0],[244,160],[174,244],[0,244]],W:244,Dp:318,H:244}}}
 function holdGeo(){
   const sl=curSlot();if(!sl||sl.bulk||!geo)return null;

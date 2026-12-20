@@ -867,7 +867,29 @@ test("length and width order: 120x100 and 100x120 skids pack the same on every p
       assert.notEqual(L.verdict.k, "bad", `${f}: ${L.verdict.t}; ${L.issues.map((i) => i.t).join("; ")}`);
     }
   });
+  test("real flight: 88 in pallets and main-deck containers are read as main-deck units, and ULD tare is compared", () => {
+    const sk = (awb, act, pcs = 4) => ({ awb, pcs, l: 120, w: 100, h: 100, wt: pcs * 250, nat: "Skids", act });
+    const L = learn("B777F", [sk("000-90005001", "PAJ 10001 AD"), sk("000-90005002", "PMC 20001 AD"), sk("000-90005003", "AMJ 30001 AD"),
+      { awb: "000-90005004", pcs: 10, l: 50, w: 40, h: 40, wt: 200, nat: "Boxes", act: "AKE 40001 AD" }]);
+    assert.match(L.real.types, /1 × PAJ 88 in/); assert.match(L.real.types, /2 × Pallet/); assert.match(L.real.types, /1 × AKE/);
+    assert.equal(L.real.tare, 120 + 130 + 130 + 80, "PAJ 120, PMC and AMJ 130, AKE 80 kg");
+    assert.ok(L.ade.tare > 0, "AdeyIQ plan tare");
+    assert.equal(L.issues.length, 0, L.issues.map((i) => i.t).join("; "));
+  });
 }
+test("manual 88 in pallet (PAJ): its own type and limit; only contours the main deck can take", () => {
+  const pal = (h) => [{ awb: "000-90006001", pcs: 4, l: 120, w: 100, h, wt: 800, pin: "PAJ:1" }];
+  const low = planRun("B777F", pal(150)).b.ulds.find((u) => u.manual);
+  assert.equal(low.type, "PAJ5", "218 cm contour is enough"); assert.equal(low.max, 6684); assert.equal(low.id, "PAJ-M1");
+  assert.equal(planRun("B777F", pal(260)).b.ulds.find((u) => u.manual).type, "PAJ7");
+  assert.equal(planRun("B767-300F", pal(230)).b.ulds.find((u) => u.manual).type, "PAJ6", "767F main deck: up to 244 cm");
+  const p = planRun("B777F", pal(150)).b.ulds.find((u) => u.manual);
+  assert.ok(p.pos && p.blk.c === "main", "the PAJ is loaded on the main deck");
+});
+test("ULD master data: tare per type, PGA 244 cm with 13,065 kg, main-deck PMC 6,674 kg", () => {
+  assert.equal(ULD.PMC6.tare, 130); assert.equal(ULD.PAJ6.tare, 120); assert.equal(ULD.PGA.tare, 543);
+  assert.equal(ULD.PGA.H, 244); assert.equal(setting("rPga"), 13065); assert.equal(setting("rPmcM"), 6674); assert.equal(setting("rPaj"), 6684);
+});
 test("real flight column: ULD, ULD no and Built on are the actual ULD; Through ULD and Exclusive ULD keep their meaning", () => {
   for (const h of ["ULD", "ULD no", "ULD number", "Actual ULD", "Built on", "ULD ID"]) assert.equal(imp.headerField(h).k, "act", h);
   assert.equal(imp.headerField("Through ULD").k, "thr"); assert.equal(imp.headerField("Exclusive ULD (yes/no)").k, "excl");
