@@ -1043,6 +1043,7 @@ function buildUlds(capLow){const ships=cargoOf();LDO=new Set();
     if(g==='narrow'){if(!fitsDoor(s,ac.doorWH))return offload.push({s,why:`${s.l}×${s.w}×${s.h} cm does not fit through the ${ac.door} cm cargo door of the ${ac.name}`});
       if(Math.max(s.l,s.w,s.h)>(R('rNbMax')||250))return offload.push({s,why:`${Math.max(s.l,s.w,s.h)} cm long: a narrow-body bulk hold takes loose pieces up to ${R('rNbMax')||250} cm (it has to turn through the door into the hold). Book a wide-body${ldOver(s)?' (lower-deck overhang on a spacer)':''} or a freighter`});
       if(ac.akh&&s.h<=110&&fitsBase(s.l,s.w,150,150)&&!s.excl)place(s,['AKH']);else bulkLoads.push(s);return}
+    if(g!=='narrow'&&s.deck==='bulk'&&ac.bulkHolds&&fitsDoor(s,ac.bulkDoorWH||ac.doorWH)){bulkLoads.push(s);return}
     if(twoDecks(ac)&&s.deck==='lower'&&(centreLoad(s)||longPiece(s)||cat==='C'))return offload.push({s,why:`lower deck chosen, but ${s.l}×${s.w}×${s.h} cm is too big for the ${ac.name} lower deck (pallets 318×244 cm, up to 160 cm high): choose Main deck or Auto`});
     if(g==='freighter'&&centreLoad(s)){const big=Math.max(s.l,s.w)>318;if(big&&ac.noPGA)return offload.push({s,why:`centre load ${s.l}×${s.w}×${s.h} cm needs 20 ft pallet positions: the ${ac.name} has none. Book a wide-body freighter`});
       if(ac.main.single&&Math.min(s.l,s.w)>244)return offload.push({s,why:`${Math.min(s.l,s.w)} cm wide: the ${ac.name} main deck has one pallet across, no room for side overhang`});
@@ -1084,7 +1085,7 @@ function buildUlds(capLow){const ships=cargoOf();LDO=new Set();
   ships.forEach((a,i)=>ships.slice(i+1).forEach(b=>{const c=conflict(a,b);if(c)apart.push({a,b,c})}));
   /* wide-bodies with a bulk hold start it empty: a ULD that gets no position is unpacked into it in the load plan */
   let bulk=null;if(ac.bulkHolds){bulk=Object.entries(ac.bulkHolds).map(([k,v])=>({k,m3:v.m3*eff,kg:v.kg,used:0,usedKg:0,items:[]}));
-    if(g==='narrow')bulkLoads.forEach(s=>{const v=volM3(s);const h=bulk.filter(h=>h.items.every(i=>!conflict(i,s))).sort((a,b)=>a.usedKg/a.kg-b.usedKg/b.kg).find(h=>h.used+v<=h.m3&&h.usedKg+s.wt<=h.kg);if(h){h.items.push(s);h.used+=v;h.usedKg+=s.wt}else offload.push({s,why:`no room left in the bulk holds: ${bulk.map(h=>`${BULKN?BULKN[h.k]||h.k:h.k} ${fmt(h.usedKg)}/${fmt(h.kg)} kg, ${fmt(h.used,1)}/${fmt(h.m3,1)} m³`).join('; ')}`})})}
+    bulkLoads.forEach(s=>{const v=volM3(s);const h=bulk.filter(h=>h.items.every(i=>!conflict(i,s))).sort((a,b)=>a.usedKg/a.kg-b.usedKg/b.kg).find(h=>h.used+v<=h.m3&&h.usedKg+s.wt<=h.kg);if(h){h.items.push(s);h.used+=v;h.usedKg+=s.wt}else offload.push({s,why:`no room left in the bulk holds: ${bulk.map(h=>`${BULKN?BULKN[h.k]||h.k:h.k} ${fmt(h.usedKg)}/${fmt(h.kg)} kg, ${fmt(h.used,1)}/${fmt(h.m3,1)} m³`).join('; ')}`})})}
   /* positions, not payload, are the limit: more ULDs than pallet positions while the cargo is within the max payload.
      Build again with the lower-deck pallets capped so the main deck gets taller, fuller pallets. */
   if(!capLow&&lowN&&ulds.length>mainPos(ac)+lowN&&ulds.reduce((t,u)=>t+u.kg,0)<=payMax(ac))return buildUlds(true);
@@ -1205,12 +1206,21 @@ function planCore(b,ord,bind){
 const actKind=a=>/^(AK|AL|AV|DP|DQ|DK|RK|RA)/.test(a)?'AKE':/^(PAJ|P1P|AAA|AAY)/.test(a)?'PAJ':'PMC';
 const actTare=a=>ULD[{AKE:'AKE',PAJ:'PAJ6',PMC:'PMC6'}[actKind(a)]].tare;
 const uldLabel=t=>t==='PMCL'?'PMC lower deck':/^PMC/.test(t)?'PMC main deck':/^PAJ/.test(t)?'PAJ 88 in':t;
+const actBulk=a=>/^BULK/i.test(a);
 function learnRun(B,Q){const all=cargoOf(),flown=all.filter(s=>s.act);if(!flown.length)return null;
   if(!B){B=buildUlds();Q=planLoad(B)}
-  const acts=[...new Set(flown.map(s=>s.act))],n={PMC:0,PAJ:0,AKE:0},pinOf={},actOf={};
+  const acts=[...new Set(flown.map(s=>s.act))].filter(a=>!actBulk(a)),n={PMC:0,PAJ:0,AKE:0},pinOf={},actOf={};
   acts.forEach(a=>{const k=actKind(a),i=++n[k];pinOf[a]=k+':'+i;actOf[k+'-M'+i]=a});
-  const keep=ships,ldo=LDO,pins=new Map(flown.map(s=>[s,s.pin]));let A,P;
-  try{flown.forEach(s=>s.pin=pinOf[s.act]);ships=flown;A=buildUlds();P=planLoad(A)}finally{ships=keep;LDO=ldo;pins.forEach((p,s)=>s.pin=p)}
+  /* the manifest does not say which deck a real pallet flew on: when there are more real pallets than main-deck positions,
+     the smallest real pallets that could fly on the lower deck (AdeyIQ packs them under the 163 cm contour, or their box volume is within
+     the lower-deck pallet and no piece is taller than 163 cm: the real build-up proves the fit) are replayed on the lower deck.
+     A deck already set on the cargo (for example from the load plan) is kept. */
+  const S=(l,f)=>l.reduce((t,x)=>t+f(x),0),ac=acNow(),low=[],lowPos=ac.low&&twoDecks(ac)?(ac.low.fwd.pal||0)+(ac.low.aft.pal||0):0,pal=acts.filter(a=>actKind(a)!=='AKE');
+  if(lowPos&&ac.main&&pal.length>mainPos(ac)){const of=a=>flown.filter(s=>s.act===a),vol=a=>S(of(a),s=>s.l*s.w*s.h*s.pcs/1e6);
+    const fits=a=>actKind(a)!=='AKE'&&of(a).every(s=>!s.deck)&&S(of(a),s=>s.wt)<=R(ULD.PMCL.maxKey)&&(packFast('PMCL',of(a).map(s=>({s,p:s.pcs}))).notShown===0||(vol(a)<=ULD.PMCL.vol&&of(a).every(s=>Math.min(s.l,s.w,s.h)<=ULD.PMCL.H)));
+    low.push(...pal.filter(fits).sort((x,y)=>vol(x)-vol(y)).slice(0,Math.min(lowPos,pal.length-mainPos(ac))))}
+  const keep=ships,ldo=LDO,pins=new Map(flown.map(s=>[s,[s.pin,s.deck]]));let A,P;
+  try{flown.forEach(s=>{if(actBulk(s.act)){s.pin='';s.deck='bulk';return}s.pin=pinOf[s.act];if(low.includes(s.act))s.deck='lower'});ships=flown;A=buildUlds();P=planLoad(A)}finally{ships=keep;LDO=ldo;pins.forEach(([p,d],s)=>{s.pin=p;if(d===undefined)delete s.deck;else s.deck=d})}
   const real=x=>String(x).replace(/\b(PMC|PAJ|AKE)-M(\d+)([a-z]?)\b/g,(m,k,i,c)=>(actOf[k+'-M'+i]||m)+(c?' (extra '+c+')':'')),sum=(l,f)=>l.reduce((t,x)=>t+f(x),0);
   const onPcs=(b,p)=>sum(b.ulds.filter(u=>u.pos||!p.C.length),u=>sum(u.items,i=>i.p))+sum(b.bulk||[],h=>sum(h.items,x=>x.pcs||0));
   const types=l=>{const c={};l.forEach(t=>c[t]=(c[t]||0)+1);return Object.entries(c).sort((a,b)=>b[1]-a[1]).map(([t,k])=>k+' × '+t).join(', ')};
@@ -1227,7 +1237,7 @@ function learnRun(B,Q){const all=cargoOf(),flown=all.filter(s=>s.act);if(!flown.
   else if(du>0)v={k:'bad',t:`Same weight but ${du} more ULD${du>1?'s':''} than the real flight: needs a correction`};
   else v={k:'same',t:'AdeyIQ matches the real flight'};
   if(v.k!=='bad'&&issues.some(i=>i.k==='pack'))v.k='learn';
-  return{ac:acNow().id,real:r,ade:a,verdict:v,issues,lines:all.length,flown:flown.length}}
+  return{ac:acNow().id,real:r,ade:a,verdict:v,issues,lines:all.length,flown:flown.length,lowDeck:low}}
 
 /* ---------- 3D ULD (pieces packed by real dimensions) ---------- */
 function bounds(prof,z){const xs=[];for(let i=0;i<prof.length;i++){const[p0,p1]=[prof[i],prof[(i+1)%prof.length]];const[za,zb]=[p0[1],p1[1]];if((z>=Math.min(za,zb)-1e-6)&&(z<=Math.max(za,zb)+1e-6)){if(za===zb){xs.push(p0[0],p1[0])}else xs.push(p0[0]+(p1[0]-p0[0])*(z-za)/(zb-za))}}return xs.length?[Math.min(...xs),Math.max(...xs)]:[0,0]}

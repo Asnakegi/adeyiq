@@ -876,6 +876,19 @@ test("length and width order: 120x100 and 100x120 skids pack the same on every p
     assert.ok(L.ade.tare > 0, "AdeyIQ plan tare");
     assert.equal(L.issues.length, 0, L.issues.map((i) => i.t).join("; "));
   });
+  test("real flight replay: more real pallets than main-deck positions puts the small, low ones on the lower deck; BULK lines fly loose", () => {
+    // invented 777F flight: 27 tall pallets (main deck only), 3 low pallets and 1 loose line in the bulk hold
+    const tall = Array.from({ length: 27 }, (_, i) => ({ awb: "000-9101" + String(i).padStart(4, "0"), pcs: 6, l: 120, w: 100, h: 200, wt: 1800, nat: "Machinery", act: "PMC " + (21000 + i) + " AD" }));
+    const lowP = Array.from({ length: 3 }, (_, i) => ({ awb: "000-9102" + String(i).padStart(4, "0"), pcs: 40, l: 60, w: 40, h: 40, wt: 600, nat: "Boxes", act: "PMC " + (22000 + i) + " AD" }));
+    const loose = { awb: "000-91030001", pcs: 20, l: 60, w: 40, h: 40, wt: 300, nat: "Boxes", act: "BULK 1" };
+    const L = learn("B777F", [...tall, ...lowP, loose]);
+    assert.equal(L.real.ulds, 30, "the BULK line is not counted as a ULD");
+    assert.deepEqual([...L.lowDeck].sort(), lowP.map((s) => s.act.replace(/ /g, "")).sort(), "the 3 low pallets replay on the lower deck");
+    assert.equal(L.issues.length, 0, L.issues.map((i) => i.t).join("; "));
+    // no more real pallets than main-deck positions: the replay keeps them all on the main deck
+    const L2 = learn("B777F", [...tall.slice(0, 20), ...lowP]);
+    assert.equal(L2.lowDeck.length, 0, "fewer real pallets than main-deck positions: nothing moved");
+  });
 }
 test("manual 88 in pallet (PAJ): its own type and limit; only contours the main deck can take", () => {
   const pal = (h) => [{ awb: "000-90006001", pcs: 4, l: 120, w: 100, h, wt: 800, pin: "PAJ:1" }];
