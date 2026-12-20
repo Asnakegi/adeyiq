@@ -637,6 +637,9 @@ const chgOf=(s,div)=>Math.max(s.wt,s.pcs*s.l*s.w*s.h/(div||6000))*(typeof LDO!==
 const uldRev=(u,div)=>u.items.reduce((t,i)=>t+revOf(i.s,div)*prOf(i.s)*i.p/i.s.pcs,0),uldChg=(u,div)=>u.items.reduce((t,i)=>t+chgOf(i.s,div)*i.p/i.s.pcs,0),partRev=(x,div)=>x._of?revOf(x._of,div)*prOf(x._of)*x.pcs/x._of.pcs:revOf(x,div)*prOf(x),prOf=s=>typeof m2Share==='function'?m2Share(s):1;
 const isCAO=s=>CAO_UN.includes((s.un||'').toUpperCase().replace(/\s/g,''))||s.shc.includes('CAO');
 const FOOD=['EAT','PEM','PES','PER','PEF'];
+/* import and transit kept apart: with the hub plan on, cargo whose destination is the hub (import, goes to the import
+   warehouse) is never built on the same ULD as cargo flying on (transit). Shipments without a destination are free */
+const flowOf=s=>{const h=typeof HUB!=="undefined"&&HUB.on&&HUB.code;return h&&s.dst?(s.dst===h?"imp":"trs"):""},flowClash=(a,b)=>{const x=flowOf(a),y=flowOf(b);return!!(x&&y&&x!==y)};
 /* subsidiary hazards (e.g. UN2031: class 8, subsidiary 5.1) are segregated like a primary class */
 function conflict(a,b){const ha=[a.dg,...(a.sub||[])],hb=[b.dg,...(b.sub||[])];for(const x of ha)for(const y of hb){const r=conflict1(x===a.dg?a:{...a,dg:x},y===b.dg?b:{...b,dg:y});if(r)return r}return null}
 // IATA DGR 9.3.2.1.3: UN3480 / UN3090 / UN3551 batteries are kept apart from class 1 (not 1.4S), 2.1, 3, 4.1 and 5.1
@@ -994,7 +997,7 @@ function buildUlds(capLow){const ships=cargoOf();LDO=new Set();
   if(lowN&&!capLow)capLow=ships.reduce((t,s)=>t+s.wt,0)<=payMax(ac);
   const lowCap=capLow?lowN:Infinity;
   function place(s,types){let left=s.pcs;
-    while(left>0){const ok=u=>!u.excl&&types.includes(u.type)&&u.h>=s.h&&u.items.every(i=>!conflict(i.s,s));
+    while(left>0){const ok=u=>!u.excl&&types.includes(u.type)&&u.h>=s.h&&u.items.every(i=>!conflict(i.s,s)&&!flowClash(i.s,s));
       /* 1 · spare space in ULDs already built: prefer one that takes all remaining pieces, else the one that takes most */
       const cands=ulds.filter(ok).filter(u=>u.cap-u.m3>=s.l*s.w*s.h/1e6-1e-9&&u.max-u.kg>=s.wt/s.pcs-1e-9).sort((a,b)=>(b.items.some(i=>i.s===s))-(a.items.some(i=>i.s===s))||(b.cap-b.m3)-(a.cap-a.m3));let best=null,bk=0;
       for(const u of cands){const k=fitCount(u,s,left);if(k===left){best=u;bk=k;break}if(k>bk){best=u;bk=k}}
@@ -1072,7 +1075,7 @@ function buildUlds(capLow){const ships=cargoOf();LDO=new Set();
       if(src.m3>targets.reduce((a,t)=>a+Math.max(0,t.cap-t.m3),0)+1e-9||src.kg>targets.reduce((a,t)=>a+Math.max(0,t.max-t.kg),0)+1e-9)continue;
       const snap=targets.map(t=>({t,items:t.items.map(i=>({s:i.s,p:i.p})),kg:t.kg,m3:t.m3,flags:new Set(t.flags)}));let ok=true;
       for(const it of src.items){let left=it.p;
-        for(const t of targets.sort((a,b)=>(b.cap-b.m3)-(a.cap-a.m3))){if(left<=0)break;if(t.h<it.s.h||!deckOk(t.type,it.s)||!t.items.every(i=>i.s===it.s||!conflict(i.s,it.s)))continue;const k=fitCount(t,it.s,left);if(k>0){add(t,it.s,k);left-=k}}
+        for(const t of targets.sort((a,b)=>(b.cap-b.m3)-(a.cap-a.m3))){if(left<=0)break;if(t.h<it.s.h||!deckOk(t.type,it.s)||!t.items.every(i=>i.s===it.s||(!conflict(i.s,it.s)&&!flowClash(i.s,it.s))))continue;const k=fitCount(t,it.s,left);if(k>0){add(t,it.s,k);left-=k}}
         if(left>0){ok=false;break}}
       if(ok){ulds.splice(ulds.indexOf(src),1);merged.push(src.id);changed=true}
       else snap.forEach(x=>{x.t.items=x.items;x.t.kg=x.kg;x.t.m3=x.m3;x.t.flags=x.flags})}
@@ -1084,7 +1087,7 @@ function buildUlds(capLow){const ships=cargoOf();LDO=new Set();
   exact=true;
   for(const op of hand(ac.id).max){const t=ulds.find(u=>uSig(u)===op.t);if(!t||t.excl||t.type==='PGA')continue;const from=new Set(op.from||[]),k0=t.kg;
     const src=ulds.filter(u=>u!==t&&!u.excl&&!u.manual&&u.type!=='PGA').sort((a,b)=>(from.has(uSig(b))-from.has(uSig(a)))||a.m3-b.m3);
-    for(const s of src)for(const it of [...s.items]){if(t.h<it.s.h||!deckOk(t.type,it.s)||!t.items.every(i=>i.s===it.s||!conflict(i.s,it.s)))continue;const k=fitCount(t,it.s,it.p);if(k>0){add(t,it.s,k);sub(s,it.s,k)}}
+    for(const s of src)for(const it of [...s.items]){if(t.h<it.s.h||!deckOk(t.type,it.s)||!t.items.every(i=>i.s===it.s||(!conflict(i.s,it.s)&&!flowClash(i.s,it.s))))continue;const k=fitCount(t,it.s,it.p);if(k>0){add(t,it.s,k);sub(s,it.s,k)}}
     t.maxed=(t.maxed||0)+t.kg-k0;src.filter(s=>!s.items.length).forEach(s=>{ulds.splice(ulds.indexOf(s),1);merged.push(s.id)})}
   exact=false;
   ships.forEach((a,i)=>ships.slice(i+1).forEach(b=>{const c=conflict(a,b);if(c)apart.push({a,b,c})}));

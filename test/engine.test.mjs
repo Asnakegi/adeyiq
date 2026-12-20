@@ -844,6 +844,28 @@ test("777F within payload, positions to spare: lower-deck pallets only up to the
   assert.equal(b.offload.length, 0, "nothing left behind");
 });
 
+// ---------- import and transit kept apart (hub plan on) ----------
+// invented incoming 777F to hub HUB: about a third of the cargo ends at the hub, the rest flies on to 6 stations
+test("hub plan on: cargo for the hub (import) never shares a ULD with transit cargo", () => {
+  const R = rng(31), ri = (a, b) => Math.round(a + R() * (b - a)), D = ["HUB", "HUB", "AAA", "BBB", "CCC", "DDD", "EEE", "FFF"];
+  const list = Array.from({ length: 60 }, (_, i) => {
+    const pcs = ri(1, 25), l = ri(40, 140), w = ri(30, 110), h = ri(20, 140);
+    return { id: "m" + i, awb: "000-5" + String(1000000 + i), nat: "Goods " + i, pcs, wt: Math.round(pcs * l * w * h / 1e6 * 200), l, w, h, dst: D[i % D.length] };
+  });
+  const mixed = (b) => b.ulds.filter((u) => { const f = new Set(u.items.map((i) => (i.s.dst === "HUB" ? "imp" : "trs"))); return f.size > 1; }).length;
+  const off = planRun("B777F", list).b;
+  assert.ok(mixed(off) > 0, "without the hub plan the builder mixes them (the case is a real test)");
+  pctx.HUB = { on: true, code: "HUB" };
+  try {
+    const { b, p } = planRun("B777F", list);
+    assert.equal(mixed(b), 0, "no ULD mixes import with transit");
+    assert.equal(b.offload.length, 0, "nothing left behind");
+    assert.equal(pieces(b), pieces(off), "same pieces built");
+    assert.equal(p.issues.filter((i) => i.k === "bad").length, 0, "no limit exceeded");
+    assert.ok(b.ulds.length <= off.ulds.length + 2, `at most 2 extra ULDs (${off.ulds.length} -> ${b.ulds.length})`);
+  } finally { delete pctx.HUB; }
+});
+
 // ---------- length and width as typed do not change the build ----------
 test("length and width order: 120x100 and 100x120 skids pack the same on every pallet and build the same flight", () => {
   for (const [a, b, h] of [[120, 100, 132], [122, 102, 122], [150, 80, 60]]) for (const t of ["PMCL", "PMC6", "PMC7", "AKE"]) {
