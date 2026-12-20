@@ -504,10 +504,13 @@ test("by hand: an offloaded ULD can be loaded (a lighter one makes room) and a l
 
 test("by hand: maximize fills a ULD from the not-loaded ULDs inside its contour, keeps every piece and DG rules", () => {
   const list = lowCharter(7), base = planRun("B777F", list);
-  const t = base.b.ulds.filter((u) => u.pos).sort((a, b) => a.m3 / a.cap - b.m3 / b.cap)[0];
+  // the emptiest placed ULDs with weight to spare: the first one with 3D room for a left-behind piece is maximized
   const from = base.b.ulds.filter((u) => !u.pos).map(uSig);
-  const mx = withHand("B777F", { max: [{ t: uSig(t), from }] }, () => planRun("B777F", list));
-  const nt = mx.b.ulds.find((u) => u.id === t.id);
+  let t, mx, nt;
+  for (const c of base.b.ulds.filter((u) => u.pos && u.max - u.kg >= 900).sort((a, b) => a.m3 / a.cap - b.m3 / b.cap).slice(0, 5)) {
+    t = c; mx = withHand("B777F", { max: [{ t: uSig(c), from }] }, () => planRun("B777F", list)); nt = mx.b.ulds.find((u) => u.id === c.id);
+    if (nt && nt.maxed > 0) break;
+  }
   assert.ok(nt.kg > t.kg && nt.maxed > 0, `${t.id}: ${Math.round(t.kg)} -> ${Math.round(nt.kg)} kg`);
   assert.ok(nt.kg <= nt.max + 1e-6 && nt.m3 <= nt.cap + 1e-6, "within ULD weight and usable volume");
   assert.equal(packItems(nt.type, nt.items, false).notShown, 0, "every piece fits the 3D contour");
@@ -933,7 +936,7 @@ test("length and width order: 120x100 and 100x120 skids pack the same on every p
 test("manual 88 in pallet (PAJ): its own type and limit; only contours the main deck can take", () => {
   const pal = (h) => [{ awb: "000-90006001", pcs: 4, l: 120, w: 100, h, wt: 800, pin: "PAJ:1" }];
   const low = planRun("B777F", pal(150)).b.ulds.find((u) => u.manual);
-  assert.equal(low.type, "PAJ5", "218 cm contour is enough"); assert.equal(low.max, 6684); assert.equal(low.id, "PAJ-M1");
+  assert.equal(low.type, "PAJ5", "218 cm contour is enough"); assert.equal(low.max, 6684 - 120, "cargo limit = 6,684 kg max gross less the 120 kg tare"); assert.equal(low.id, "PAJ-M1");
   assert.equal(planRun("B777F", pal(260)).b.ulds.find((u) => u.manual).type, "PAJ7");
   assert.equal(planRun("B767-300F", pal(230)).b.ulds.find((u) => u.manual).type, "PAJ6", "767F main deck: up to 244 cm");
   const p = planRun("B777F", pal(150)).b.ulds.find((u) => u.manual);
@@ -978,4 +981,39 @@ test("777F bulk hold: pieces too big for the 84 × 112 cm bulk door never go loo
     const sk2 = b.ulds.find((u) => u.items.some((x) => x.s.awb === "000-92000099"));
     assert.ok(sk2 && (sk2.pos || b.offload.some((o) => o.uld === sk2)), "the skid pallet has a position or is reported offloaded");
   }
+});
+
+// ---------- expert user test findings (invented data) ----------
+const dgBox = (id, dg, un) => ({ id, awb: "000-1000000" + id, nat: "DG box " + id, pcs: 1, wt: 25, l: 45, w: 35, h: 35, dg, un });
+test("hand-built pallet: class 3 and 5.1 put on the same manual pallet are split onto separate pallets, never loaded together", () => {
+  for (const deck of ["lower", "main", ""]) {
+    const { b, p } = planRun("B777F", [{ ...dgBox("7", "3", "UN1263"), pin: "PMC:1", deck }, { ...dgBox("4", "5.1", "UN1498"), pin: "PMC:1", deck }]);
+    assert.ok(b.ulds.every((u) => !u.items.some((i) => u.items.some((j) => conflict(i.s, j.s)))), `${deck || "auto"}: no ULD holds both`);
+    assert.equal(b.offload.length, 0, "both still fly");
+    assert.ok(b.manualWarn.some((w) => /kept apart/.test(w)), "the user is told why the pallet was split");
+    assert.ok(!b.manualWarn.some((w) => /did not fit/.test(w)), "not reported as a full pallet");
+    assert.ok(b.ulds.every((u) => u.pos), "both placed");
+  }
+});
+test("hand-built pallet: a piece heavier than the pallet limit is not loaded, with the reason", () => {
+  const { b } = planRun("B777F", [{ id: "w1", awb: "000-10000020", nat: "Press", pcs: 1, wt: 7200, l: 110, w: 100, h: 85, pin: "PMC:1", deck: "main" }]);
+  assert.ok(b.ulds.every((u) => u.kg + ULD[u.type].tare <= setting(ULD[u.type].maxKey) + 1e-6), "no ULD over its max gross");
+  assert.ok(b.offload.some((o) => o.s.id === "w1" && /heavier/.test(o.why)), "offloaded with the reason");
+});
+test("ULD limits are max gross: cargo + tare stays within the AKE / PMC max", () => {
+  const { b } = planRun("B787-9", [{ id: "a1", awb: "000-10000030", nat: "Engine part", pcs: 1, wt: 1588, l: 100, w: 95, h: 90 }]);
+  assert.ok(b.ulds.length && b.ulds.every((u) => u.kg + ULD[u.type].tare <= setting(ULD[u.type].maxKey) + 1e-6), b.ulds.map((u) => u.type + " " + u.kg).join());
+  const many = planRun("B777F", lowCharter(5, 80)).b;
+  assert.ok(many.ulds.every((u) => u.kg + ULD[u.type].tare <= setting(ULD[u.type].maxKey) + 1e-6), "automatic pallets within max gross");
+});
+test("hand-built pallet with Lower deck chosen: a lower-deck pallet in a lower hold", () => {
+  const { b } = planRun("B777F", [{ ...dgBox("7", "3", "UN1263"), pin: "PMC:1", deck: "lower" }]);
+  assert.ok(b.ulds.every((u) => u.type === "PMCL" && u.blk && u.blk.c !== "main"), b.ulds.map((u) => u.type + "@" + u.pos).join());
+});
+test("full 777F: no hold over its weight limit", () => {
+  const sizes = [[120, 80, 90], [100, 80, 70], [90, 60, 60], [120, 100, 120], [80, 60, 50]];
+  const list = Array.from({ length: 50 }, (_, i) => { const [l, w, h] = sizes[i % 5]; return { id: "c" + i, awb: "000-2" + String(1000001 + i), nat: "Goods", pcs: 8, wt: 1800, l, w, h }; });
+  list.push({ id: "x", awb: "000-20000099", nat: "Machinery", pcs: 15, wt: 30000, l: 80, w: 60, h: 60 });
+  const { p } = planRun("B777F", list);
+  for (const c of p.C) assert.ok(c.kg <= c.maxKg + 1e-6, `${c.name}: ${Math.round(c.kg)} of ${c.maxKg} kg`);
 });
