@@ -559,7 +559,7 @@ const AC=[
  {id:'A350-900',pay:20000,g:'belly',name:'Airbus A350-900',low:{fwd:{rows:10},aft:{rows:8}}},{id:'A350-1000',pay:25000,g:'belly',name:'Airbus A350-1000',low:{fwd:{rows:12},aft:{rows:10}}},{id:'B777-300ER',pay:25000,g:'belly',name:'Boeing 777-300ER',low:{fwd:{rows:12},aft:{rows:10}}},{id:'A330-300',pay:18000,g:'belly',name:'Airbus A330-300',low:{fwd:{rows:9},aft:{rows:7}}},
  {id:'B737-800',pay:3500,g:'narrow',name:'Boeing 737-800',bulkHolds:{fwd:{m3:19.6,kg:3500},aft:{m3:24.4,kg:4500}},door:'122 × 89',doorWH:[122,84]},{id:'B737-8',pay:3500,g:'narrow',name:'Boeing 737-8 (MAX)',bulkHolds:{fwd:{m3:19.6,kg:3500},aft:{m3:24.4,kg:4500}},door:'122 × 89',doorWH:[122,84]},
  {id:'A320neo',pay:3500,g:'narrow',name:'Airbus A320neo',akh:{fwd:{rows:3},aft:{rows:4}},bulkHolds:{bulk:{m3:5.9,kg:1500}},door:'182 × 124',doorWH:[182,124],bulkDoor:'95 × 77',bulkDoorWH:[95,77]},{id:'A321neo',pay:5000,g:'narrow',name:'Airbus A321neo',akh:{fwd:{rows:5},aft:{rows:5}},bulkHolds:{bulk:{m3:5.9,kg:1500}},door:'182 × 124',doorWH:[182,124],bulkDoor:'95 × 77',bulkDoorWH:[95,77]},
- {id:'B777F',pay:102000,g:'freighter',name:'Boeing 777 Freighter',low:{fwd:{rows:9,pal:6},aft:{rows:7,pal:4}},main:{rows:14,lastSingle:true}},{id:'B747-8F',pay:134000,g:'freighter',name:'Boeing 747-8F',low:{fwd:{rows:10},aft:{rows:8}},main:{rows:16}},
+ {id:'B777F',pay:102000,g:'freighter',name:'Boeing 777 Freighter',bulkHolds:{bulk:{m3:17,kg:4082}},bulkDoor:'84 × 112',bulkDoorWH:[84,112],low:{fwd:{rows:9,pal:6},aft:{rows:7,pal:4}},main:{rows:14,lastSingle:true}},{id:'B747-8F',pay:134000,g:'freighter',name:'Boeing 747-8F',low:{fwd:{rows:10},aft:{rows:8}},main:{rows:16}},
  {id:'B767-300F',pay:52000,g:'freighter',name:'Boeing 767-300F',low:{fwd:{rows:7},aft:{rows:6}},main:{rows:12},mainTypes:['PMC6']},
  {id:'B737-800BCF',pay:23000,g:'freighter',name:'Boeing 737-800BCF (converted)',main:{rows:11,pitch:224,single:true},mainTypes:['PAGN'],noPGA:true}
 ];
@@ -1082,8 +1082,9 @@ function buildUlds(capLow){const ships=cargoOf();LDO=new Set();
     t.maxed=(t.maxed||0)+t.kg-k0;src.filter(s=>!s.items.length).forEach(s=>{ulds.splice(ulds.indexOf(s),1);merged.push(s.id)})}
   exact=false;
   ships.forEach((a,i)=>ships.slice(i+1).forEach(b=>{const c=conflict(a,b);if(c)apart.push({a,b,c})}));
-  let bulk=null;if(g==='narrow'){bulk=Object.entries(ac.bulkHolds).map(([k,v])=>({k,m3:v.m3*eff,kg:v.kg,used:0,usedKg:0,items:[]}));
-    bulkLoads.forEach(s=>{const v=volM3(s);const h=bulk.filter(h=>h.items.every(i=>!conflict(i,s))).sort((a,b)=>a.usedKg/a.kg-b.usedKg/b.kg).find(h=>h.used+v<=h.m3&&h.usedKg+s.wt<=h.kg);if(h){h.items.push(s);h.used+=v;h.usedKg+=s.wt}else offload.push({s,why:`no room left in the bulk holds: ${bulk.map(h=>`${BULKN?BULKN[h.k]||h.k:h.k} ${fmt(h.usedKg)}/${fmt(h.kg)} kg, ${fmt(h.used,1)}/${fmt(h.m3,1)} m³`).join('; ')}`})})}
+  /* wide-bodies with a bulk hold start it empty: a ULD that gets no position is unpacked into it in the load plan */
+  let bulk=null;if(ac.bulkHolds){bulk=Object.entries(ac.bulkHolds).map(([k,v])=>({k,m3:v.m3*eff,kg:v.kg,used:0,usedKg:0,items:[]}));
+    if(g==='narrow')bulkLoads.forEach(s=>{const v=volM3(s);const h=bulk.filter(h=>h.items.every(i=>!conflict(i,s))).sort((a,b)=>a.usedKg/a.kg-b.usedKg/b.kg).find(h=>h.used+v<=h.m3&&h.usedKg+s.wt<=h.kg);if(h){h.items.push(s);h.used+=v;h.usedKg+=s.wt}else offload.push({s,why:`no room left in the bulk holds: ${bulk.map(h=>`${BULKN?BULKN[h.k]||h.k:h.k} ${fmt(h.usedKg)}/${fmt(h.kg)} kg, ${fmt(h.used,1)}/${fmt(h.m3,1)} m³`).join('; ')}`})})}
   /* positions, not payload, are the limit: more ULDs than pallet positions while the cargo is within the max payload.
      Build again with the lower-deck pallets capped so the main deck gets taller, fuller pallets. */
   if(!capLow&&lowN&&ulds.length>mainPos(ac)+lowN&&ulds.reduce((t,u)=>t+u.kg,0)<=payMax(ac))return buildUlds(true);
@@ -1166,10 +1167,10 @@ function planCore(b,ord,bind){
     for(let k=0;k<=free;k++){const m=base+c.blocks.reduce((s,bk)=>s+(bk.gap?0:bk.w*posArm(c,bk.start+k*pitch,bk.len)),0);if(Math.abs(m)<bv-1e-6){bv=Math.abs(m);best=k}}
     if(!best)return;mom=base;c.lead=best*pitch;c.used+=c.lead;
     c.blocks.forEach(bk=>{bk.start+=c.lead;if(bk.gap)return;bk.arm=posArm(c,bk.start,bk.len);mom+=bk.w*bk.arm;const lab=String.fromCharCode(65+Math.floor(bk.start/pitch+1e-6));bk.ulds.forEach(u=>{u.blk.start=bk.start;u.pos=lab+u.side})})});
-  /* narrow-bodies: a container with no free position is unpacked into the bulk hold when every piece fits the bulk door,
+  /* a ULD with no free position is unpacked into the bulk hold (narrow-bodies, and wide-bodies that have one) when every piece fits the bulk door,
      the hold's free volume and weight, and DG segregation with what is already there; otherwise it stays offloaded */
   noPos.forEach(o=>{const u=o.uld;
-    if(b.bulk&&ac.g==='narrow'&&!o.pay&&onBoard()+u.kg<=pay+1e-6){const r=toBulk(u);if(r===true){b.ulds.splice(b.ulds.indexOf(u),1);issues.push({k:'info',t:`${u.id} had no free position: its ${u.items.reduce((t,i)=>t+i.p,0)} pieces (${fmt(u.kg)} kg) are loaded loose in the bulk hold instead`});return}o.why+=` · bulk hold: ${r}`}
+    if(b.bulk&&!o.pay&&onBoard()+u.kg<=pay+1e-6){const r=toBulk(u);if(r===true){b.ulds.splice(b.ulds.indexOf(u),1);issues.push({k:'info',t:`${u.id} had no free position: its ${u.items.reduce((t,i)=>t+i.p,0)} pieces (${fmt(u.kg)} kg) are loaded loose in the bulk hold instead`});return}o.why+=` · bulk hold: ${r}`}
     b.offload.push(o)});
   function toBulk(u){const room=b.bulk.map(h=>({h,m3:h.m3-h.used,kg:h.kg-h.usedKg})),moves=[],door=ac.bulkDoorWH||ac.doorWH;
     for(const it of u.items){const sh=it.s,v=sh.l*sh.w*sh.h/1e6*it.p,kg=sh.wt/sh.pcs*it.p;
@@ -1410,7 +1411,7 @@ function render(){learnDraw();
   document.querySelectorAll('[data-pin]').forEach(sl=>sl.onchange=()=>{updateShip(sl.dataset.pin,{pin:sl.value});toast(sl.value?`Placed by hand on ${sl.options[sl.selectedIndex].text.replace('+ New ','')}`:'Back to automatic build')});
   const keepPin=$('sPin').value;$('sPin').innerHTML=pinOptions(keepPin);
   const bt=build;$('st1s').textContent=bt?`${bt.ulds.length} ULDs built`:'Add cargo and build ULDs';
-  $('sum').innerHTML=bt?`<div><b>${bt.ulds.length}</b><span>ULDs</span></div><div><b>${fmt(bt.ulds.reduce((s,u)=>s+u.kg,0))}</b><span>kg built</span></div>${bt.bulk?`<div><b>${fmt(bt.bulk.reduce((s,h)=>s+h.usedKg,0))}</b><span>kg loose (bulk)</span></div>`:''}`:'';
+  $('sum').innerHTML=bt?`<div><b>${bt.ulds.length}</b><span>ULDs</span></div><div><b>${fmt(bt.ulds.reduce((s,u)=>s+u.kg,0))}</b><span>kg built</span></div>${bt.bulk&&(bt.ac.g==='narrow'||bt.bulk.some(h=>h.usedKg>0))?`<div><b>${fmt(bt.bulk.reduce((s,h)=>s+h.usedKg,0))}</b><span>kg loose (bulk)</span></div>`:''}`:'';
   const off=bt?bt.offload:[],mw=bt?bt.manualWarn:[];const fb=$('flagBtn'),nf=off.length+mw.length;fb.hidden=!nf;
   /* not loaded: one short line on the button (how many ULDs / shipments and how many tonnes); the list stays closed until clicked,
      ULDs left off for the same reason (max payload, no free position) are one group with their ULDs behind "Show" */
@@ -1432,7 +1433,7 @@ function render(){learnDraw();
       (b.ac.id!==ac.id?`<button class="btn outline" type="button" id="recUse">Use the ${esc(b.ac.name)}</button>`:'<span>✓ selected</span>'):'<b>no single aircraft type carries every piece</b>')+
       `<span class="note">On the ${esc(ac.name)}: ${cur.all?fl(cur):`${cur.bad} shipment${cur.bad>1?'s':''} cannot fly on it`} · max payload ${kgF(cur.pay)}${Number(payOwn()[ac.id])>0?' (your figure)':' (placeholder)'}. Planning aid; freighters use pallets, AKE containers are for passenger aircraft.</span>`;
     if($('recUse'))$('recUse').onclick=()=>{$('acSel').value=b.ac.id;$('acSel').dispatchEvent(new Event('change'))}}
-  $('strip').innerHTML=bt?bt.ulds.map(u=>{const pv=Math.round(Math.max(u.kg/u.max,u.m3/u.cap)*100);return `<button class="uchip ${u.flags.has('DG')?'dg':''}${plan&&plan.C.length&&!u.pos?' off':''}" type="button" data-u="${u.id}"${plan&&plan.C.length&&!u.pos?' title="Not loaded"':''} aria-pressed="${u.id===selU}"><span style="display:flex;gap:2px">${[...new Set(u.items.map(i=>i.s.awb))].slice(0,4).map(a=>`<i style="width:8px;height:14px;border-radius:2px;background:${colorOf(a)}"></i>`).join('')}</span>${u.id}<span class="pct">${pv}%</span></button>`}).join('')+(bt.bulk?bt.bulk.map(h=>`<span class="uchip" style="cursor:default">Bulk ${h.k}<span class="pct">${fmt(h.usedKg)} kg</span></span>`).join(''):''):'';
+  $('strip').innerHTML=bt?bt.ulds.map(u=>{const pv=Math.round(Math.max(u.kg/u.max,u.m3/u.cap)*100);return `<button class="uchip ${u.flags.has('DG')?'dg':''}${plan&&plan.C.length&&!u.pos?' off':''}" type="button" data-u="${u.id}"${plan&&plan.C.length&&!u.pos?' title="Not loaded"':''} aria-pressed="${u.id===selU}"><span style="display:flex;gap:2px">${[...new Set(u.items.map(i=>i.s.awb))].slice(0,4).map(a=>`<i style="width:8px;height:14px;border-radius:2px;background:${colorOf(a)}"></i>`).join('')}</span>${u.id}<span class="pct">${pv}%</span></button>`}).join('')+(bt.bulk&&(bt.ac.g==='narrow'||bt.bulk.some(h=>h.usedKg>0))?bt.bulk.map(h=>`<span class="uchip" style="cursor:default">Bulk ${h.k}<span class="pct">${fmt(h.usedKg)} kg</span></span>`).join(''):''):'';
   document.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{selU=b.dataset.u;hoverI=null;render()});
   renderInfo();drawIso();renderPick();$('toLoad').disabled=!bt;renderLoad();
 }

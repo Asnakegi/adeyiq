@@ -896,3 +896,17 @@ test("real flight column: ULD, ULD no and Built on are the actual ULD; Through U
   const r = imp.rowsToShips([["AWB", "Pieces", "Weight kg", "L", "W", "H", "ULD"], ["000-90004001", "6", "1200", "120", "100", "100", "PMC 12345 AD"], ["000-90004002", "2", "300", "100", "80", "60", ""]]);
   assert.equal(JSON.stringify(r.list.map((s) => s.act)), JSON.stringify(["PMC12345AD", ""]));
 });
+
+test("777F bulk hold: a pallet with no free position is loaded loose in the bulk hold (17 m³, 4,082 kg, 84 × 112 cm door)", () => {
+  // invented flower charter: 7,700 boxes of 98 × 33 × 21 cm, more pallets than the 27 main-deck and 10 lower-deck positions
+  const cargo = Array.from({ length: 31 }, (_, i) => ({ awb: "000-9100" + String(i).padStart(4, "0"), nat: "Cut flowers", pcs: i < 30 ? 250 : 200, wt: (i < 30 ? 250 : 200) * 12.2, l: 98, w: 33, h: 21 }));
+  const { b, p } = planRun("B777F", cargo);
+  const bulkKg = b.bulk.reduce((s, h) => s + h.usedKg, 0), bulkM3 = b.bulk.reduce((s, h) => s + h.used, 0);
+  assert.ok(bulkKg > 0 && bulkKg <= 4082, "loose cargo in the bulk hold, within 4,082 kg: " + bulkKg);
+  assert.ok(bulkM3 <= 17 + 1e-6);
+  assert.ok(p.issues.some((i) => /loaded loose in the bulk hold/.test(i.t)), p.issues.map((i) => i.t).join("; "));
+  assert.equal(Math.round(p.onBoard), Math.round(b.ulds.reduce((s, u) => s + (u.pos ? u.kg : 0), 0) + bulkKg));
+  // a piece too big for the bulk door stays offloaded
+  const big = planRun("B777F", [...cargo, { awb: "000-91009999", nat: "Machine", pcs: 1, wt: 900, l: 150, w: 120, h: 130 }]);
+  assert.ok(!big.b.bulk.some((h) => h.items.some((x) => (x._of || x).awb === "000-91009999")), "150 × 120 × 130 cm does not go through 84 × 112 cm");
+});
