@@ -818,12 +818,30 @@ test("777F, 72 t of 132 cm skids: lower-deck pallets capped at the 10 lower posi
   const L = [[200, 51003.3, 100, 120, 132], [2, 127.5, 100, 120, 33], [6, 1669.2, 100, 120, 144], [20, 4917.7, 102, 122, 132], [15, 3408.8, 102, 122, 122],
     [11, 2173.5, 100, 120, 110], [11, 2202, 100, 120, 125], [9, 886, 102, 122, 37], [18, 5843, 102, 122, 122]].map(([pcs, wt, l, w, h], i) => ({ id: "k" + i, awb: "000-1825341" + i, nat: "Skids", pcs, wt, l, w, h }));
   const { b, p } = planRun("B777F", L);
-  assert.ok(b.capLow, "rebuilt because positions, not payload, were the limit");
+  assert.ok(b.capLow, "within the max payload, so the lower-deck pallets are capped");
   assert.equal(b.ulds.filter((u) => u.type === "PMCL").length, 10, "as many lower-deck pallets as lower-deck positions");
   assert.equal(b.offload.length, 0, "every ULD has a position");
   assert.equal(Math.round(p.onBoard), 72231, "all 72,231 kg on board");
   assert.ok(b.ulds.some((u) => u.type === "PMC7" && packItems("PMC7", u.items).top > 200), "main-deck pallets stacked above 2 m");
   assert.ok(p.index >= setting("rIdxF") && p.index <= setting("rIdxA"), `balance index ${p.index.toFixed(1)} inside the limits`);
+});
+
+// ---------- deck first, then contour: positions to spare, no lower-deck pallets on the main deck ----------
+// invented mixed import/transit freighter load (about 90 t, pieces under 160 cm, fewer ULDs than positions)
+test("777F within payload, positions to spare: lower-deck pallets only up to the 10 lower positions, main deck gets main-deck pallets", () => {
+  const R = rng(23), ri = (a, b) => Math.round(a + R() * (b - a));
+  const list = Array.from({ length: 70 }, (_, i) => {
+    const pcs = ri(1, 20), l = ri(40, 150), w = ri(30, 110), h = ri(20, 150);
+    return { id: "d" + i, awb: "000-6" + String(1000000 + i), nat: "Goods " + i, pcs, wt: Math.round(pcs * l * w * h / 1e6 * 180), l, w, h };
+  });
+  const kg = list.reduce((t, s) => t + s.wt, 0);
+  assert.ok(kg < 102000, `booked ${kg} kg, within the max payload`);
+  const { b } = planRun("B777F", list);
+  assert.ok(b.capLow, "lower-deck pallets capped");
+  assert.ok(b.ulds.filter((u) => u.type === "PMCL" && !u.ldo).length <= 10, "no more lower-deck pallets than lower-deck positions");
+  const main = b.ulds.filter((u) => u.blk && u.blk.c === "main");
+  assert.ok(main.length > 0 && main.every((u) => ULD[u.type].main), `main deck: main-deck pallets only (${main.map((u) => u.type).join(",")})`);
+  assert.equal(b.offload.length, 0, "nothing left behind");
 });
 
 // ---------- length and width as typed do not change the build ----------

@@ -987,7 +987,12 @@ function buildUlds(capLow){const ships=cargoOf();LDO=new Set();
   /* freighters short of positions (see the end): lower-deck pallets only up to the lower-deck pallet positions, since a lower-deck
      pallet beyond them takes a main-deck position where a main-deck pallet (up to 300 cm, stacked) carries more; then the
      main-deck type needing fewest pallets wins */
-  const lowN=g==='freighter'&&ac.low&&ac.main?['fwd','aft'].reduce((t,k)=>t+(ac.low[k].pal||Math.floor(ac.low[k].rows*156/244)),0):0,lowCap=capLow?lowN:Infinity;
+  /* deck first, then contour: a freighter builds no more lower-deck-contour pallets (160 cm) than its lower deck has positions;
+     the rest are built to a main-deck contour, so the main deck is not filled with short pallets. Not when the booking is over
+     the max payload: then weight is the limit and small pallets let the load plan leave behind as little as possible */
+  const lowN=g==='freighter'&&ac.low&&ac.main?['fwd','aft'].reduce((t,k)=>t+(ac.low[k].pal||Math.floor(ac.low[k].rows*156/244)),0):0;
+  if(lowN&&!capLow)capLow=ships.reduce((t,s)=>t+s.wt,0)<=payMax(ac);
+  const lowCap=capLow?lowN:Infinity;
   function place(s,types){let left=s.pcs;
     while(left>0){const ok=u=>!u.excl&&types.includes(u.type)&&u.h>=s.h&&u.items.every(i=>!conflict(i.s,s));
       /* 1 · spare space in ULDs already built: prefer one that takes all remaining pieces, else the one that takes most */
