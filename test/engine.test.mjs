@@ -910,3 +910,19 @@ test("777F bulk hold: a pallet with no free position is loaded loose in the bulk
   const big = planRun("B777F", [...cargo, { awb: "000-91009999", nat: "Machine", pcs: 1, wt: 900, l: 150, w: 120, h: 130 }]);
   assert.ok(!big.b.bulk.some((h) => h.items.some((x) => (x._of || x).awb === "000-91009999")), "150 × 120 × 130 cm does not go through 84 × 112 cm");
 });
+
+test("777F bulk hold: pieces too big for the 84 × 112 cm bulk door never go loose, and the hold stays within 17 m³ and 4,082 kg", () => {
+  // invented flower charters around a full freighter, each with fruit skids of 120 × 100 × 128 cm
+  const fl = (n, pcs) => ({ awb: "000-920000" + n, nat: "Cut flowers", pcs, wt: pcs * 11, l: 98, w: 33, h: 21 });
+  for (const c of [2950, 3000, 3100]) for (const sk of [1, 2]) {
+    const cargo = [fl(1, 3400), fl(2, 2000), fl(3, c), { awb: "000-92000099", nat: "Fresh fruit", pcs: sk, wt: 320 * sk, l: 120, w: 100, h: 128 }];
+    const { b, p } = planRun("B777F", cargo);
+    const loose = b.bulk.flatMap((h) => h.items.map((x) => x._of || x));
+    assert.ok(!loose.some((x) => x.awb === "000-92000099"), "skids are never loose");
+    assert.ok(b.bulk.every((h) => h.usedKg <= 4082 + 1e-6 && h.used <= h.m3 + 1e-6));
+    const placed = b.ulds.reduce((s, u) => s + (u.pos ? u.kg : 0), 0) + b.bulk.reduce((s, h) => s + h.usedKg, 0);
+    assert.equal(Math.round(p.onBoard), Math.round(placed), "on board = positioned ULDs + bulk hold");
+    const sk2 = b.ulds.find((u) => u.items.some((x) => x.s.awb === "000-92000099"));
+    assert.ok(sk2 && (sk2.pos || b.offload.some((o) => o.uld === sk2)), "the skid pallet has a position or is reported offloaded");
+  }
+});

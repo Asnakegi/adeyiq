@@ -1170,15 +1170,26 @@ function planCore(b,ord,bind){
   /* a ULD with no free position is unpacked into the bulk hold (narrow-bodies, and wide-bodies that have one) when every piece fits the bulk door,
      the hold's free volume and weight, and DG segregation with what is already there; otherwise it stays offloaded */
   noPos.forEach(o=>{const u=o.uld;
-    if(b.bulk&&!o.pay&&onBoard()+u.kg<=pay+1e-6){const r=toBulk(u);if(r===true){b.ulds.splice(b.ulds.indexOf(u),1);issues.push({k:'info',t:`${u.id} had no free position: its ${u.items.reduce((t,i)=>t+i.p,0)} pieces (${fmt(u.kg)} kg) are loaded loose in the bulk hold instead`});return}o.why+=` · bulk hold: ${r}`}
+    if(b.bulk&&!o.pay&&onBoard()+u.kg<=pay+1e-6){const r=toBulk(u);if(r===true){b.ulds.splice(b.ulds.indexOf(u),1);issues.push({k:'info',t:`${u.id} had no free position: its ${u.items.reduce((t,i)=>t+i.p,0)} pieces (${fmt(u.kg)} kg) are loaded loose in the bulk hold instead`});return}
+      const v=swapToBulk(u);if(v){issues.push({k:'info',t:`${u.id} had no free position and has pieces too big for the bulk door: it takes position ${u.pos} instead of ${v.id}, whose ${v.items.reduce((t,i)=>t+i.p,0)} pieces (${fmt(v.kg)} kg) are loaded loose in the bulk hold`});return}
+      o.why+=` · bulk hold: ${r}`}
     b.offload.push(o)});
-  function toBulk(u){const room=b.bulk.map(h=>({h,m3:h.m3-h.used,kg:h.kg-h.usedKg})),moves=[],door=ac.bulkDoorWH||ac.doorWH;
+  function toBulk(u,dry){const room=b.bulk.map(h=>({h,m3:h.m3-h.used,kg:h.kg-h.usedKg})),moves=[],door=ac.bulkDoorWH||ac.doorWH;
     for(const it of u.items){const sh=it.s,v=sh.l*sh.w*sh.h/1e6*it.p,kg=sh.wt/sh.pcs*it.p;
       if(!fitsDoor(sh,door))return `a ${sh.l}×${sh.w}×${sh.h} cm piece does not fit the ${ac.bulkDoor||ac.door} cm bulk door`;
       const r=room.find(r=>r.m3>=v-1e-9&&r.kg>=kg-1e-9&&r.h.items.every(x=>!conflict(x,sh)));
       if(!r)return `no room left (${room.map(r=>`${fmt(r.h.usedKg)}/${fmt(r.h.kg)} kg, ${fmt(r.h.used,1)}/${fmt(r.h.m3,1)} m³ used`).join('; ')})`;
       r.m3-=v;r.kg-=kg;moves.push({r,sh,p:it.p,v,kg})}
-    moves.forEach(({r,sh,p,v,kg})=>{r.h.items.push(p===sh.pcs?sh:Object.assign({},sh,{pcs:p,wt:kg,_of:sh}));r.h.used+=v;r.h.usedKg+=kg});return true}
+    if(dry)return true;moves.forEach(({r,sh,p,v,kg})=>{r.h.items.push(p===sh.pcs?sh:Object.assign({},sh,{pcs:p,wt:kg,_of:sh}));r.h.used+=v;r.h.usedKg+=kg});return true}
+  /* the ULD left without a position holds a piece too big for the bulk door: it takes the position of a placed ULD of the
+     same type (closest weight, no DG conflict in that hold) whose pieces all go loose into the bulk hold */
+  function swapToBulk(u){let best=null;const lowFit=ULD[u.type].main&&u.type!=='PGA'&&!!ac.low&&packFast('PMCL',u.items.map(i=>({s:i.s,p:i.p}))).notShown===0;
+    for(const c of C)for(const bk of c.blocks){if(bk.gap)continue;for(const v of bk.ulds){if(v.manual||!v.blk)continue;const same=v.type===u.type||(ULD[v.type].main&&ULD[u.type].main&&v.type!=='PGA'&&u.type!=='PGA'&&ULD[v.type].len===ULD[u.type].len),low=v.type==='PMCL'&&u.type!=='PMCL';
+        if(!same&&!(low&&lowFit))continue;if(u.kg>(same?u.max:R(ULD.PMCL.maxKey)))continue;
+      if(b.ulds.some(x=>x!==v&&x.pos&&x.blk&&x.blk.c===v.blk.c&&clash(x,u)))continue;
+      if(toBulk(v,true)!==true)continue;const d=Math.abs(u.kg-v.kg);if(!best||d<best.d)best={bk,v,d,low:!same}}}
+    if(!best)return null;const{bk,v}=best;if(best.low){u.type='PMCL';u.max=R(ULD.PMCL.maxKey);u.cap=v.cap;u.h=ULD.PMCL.h}bk.ulds[bk.ulds.indexOf(v)]=u;bk.w+=u.kg-v.kg;mom+=(u.kg-v.kg)*bk.arm;
+    u.pos=v.pos;u.side=v.side;u.blk=v.blk;v.pos=null;v.side=null;v.blk=null;toBulk(v);b.ulds.splice(b.ulds.indexOf(v),1);return v}
   C.forEach(c=>{c.fill=c.blocks.reduce((s,x)=>s+x.len,0);c.kg=c.blocks.reduce((s,x)=>s+(x.w||0),0);if(c.kg>c.maxKg)issues.push({k:'bad',t:`${c.name} is over its ${fmt(c.maxKg)} kg limit (${fmt(c.kg)} kg)`})});
   b.ulds.forEach(u=>{if(u.kg>u.max)issues.push({k:'bad',t:`${u.id} is over its ${fmt(u.max)} kg limit`})});
   const ob=onBoard();if(ob>pay+1e-6)issues.push({k:'bad',t:`Over the ${fmt(pay)} kg max payload of the ${ac.name} (${fmt(ob)} kg loaded)`});
