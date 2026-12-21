@@ -884,6 +884,20 @@ for (const [p, m] of [["/api/track", "PUT"], ["/api/track", "DELETE"], ["/api/re
   check(r.status === 400 && !/at |Error|stack|\.ts|\.js/.test(t), `a malformed request gets a short error with no internals (${r.status} ${t.slice(0, 40)})`);
 }
 
+console.log("\nAPI v1: cargo import (invented FFM)");
+{
+  const idx = await (await fetch(BASE + "/api/v1")).json();
+  check(idx.apiVersion === "1" && idx.endpoints.some((e) => e.path === "/api/v1/cargo/import" && e.status === "available"), "GET /api/v1 lists the endpoints and their status");
+  const ffm = "FFM/8\n1/AD801/22DEC/XHQ/ADIQ1\nXAA\nULD/PMC10001AD\n000-10000001XHQXAA/T10K1000MC4.2/MACHINE PARTS\nDIM/K1000CMT120-80-90/10\nLAST\n";
+  const r = await fetch(BASE + "/api/v1/cargo/import", { method: "POST", headers: { "content-type": "text/plain", "x-forwarded-for": "8.8.5.5" }, body: ffm });
+  const j = await r.json();
+  check(r.status === 200 && j.result.lines[0].uld === "PMC10001AD" && j.builderRows.length === 2 && r.headers.get("cache-control") === "no-store" && !r.headers.get("access-control-allow-origin"),
+    `an FFM sent as text comes back as cargo lines and builder rows, not cached, no cross-site access (${r.status}, ${j.result?.totals?.kg} kg)`);
+  const bad = await fetch(BASE + "/api/v1/cargo/import", { method: "POST", headers: { "content-type": "text/plain", "x-forwarded-for": "8.8.5.6" }, body: "hello" });
+  const bt = await bad.text();
+  check(bad.status === 400 && /not an FFM message/.test(bt) && !/at |stack|\.ts/.test(bt), `text that is not an FFM gets a short 400 (${bt.slice(0, 60)})`);
+}
+
 console.log("\nRate limit (last, uses up this client's quota)");
 let codes = [];
 for (let i = 0; i < 7; i++) codes.push((await fetch(BASE + "/api/request", { method: "POST", headers: { origin: BASE }, body: JSON.stringify({ name: "RL", email: "rl@example.test" }) })).status);
