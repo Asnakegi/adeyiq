@@ -238,6 +238,33 @@ check(/1 shipment not built/.test(tw.chips) && !/Within limits/.test(tw.chips) &
   const hd = await js("document.body.innerText.match(/Clears contour[^\\n]*/)?.[0]||''");
   check(/0 cm to spare under the 160 cm build height \(outer contour 163 cm\)/.test(hd), "a 160 cm case shows no room to spare under the 160 cm build height: " + hd);
 }
+// one volume basis on both steps: usable volume (contour x packing efficiency), and it says so
+{
+  const v1 = await js("(document.body.innerText.match(/Volume fill\\s*([\\d.]+)%[^\\n]*/)||[])[0]||''");
+  await js("document.getElementById('toLoad').click()"); await sleep(4000);
+  const v2 = await js("(()=>{const b=document.getElementById('bVol');return b?b.textContent+' '+b.nextElementSibling.textContent:''})()");
+  const p1 = Number((v1.match(/([\d.]+)%/) || [])[1]), p2 = Number((v2.match(/^(\d+)%/) || [])[1]);
+  check(/m³ usable: [\d.]+ m³ contour × 85% packing/.test(v1) && /of [\d.]+ m³ usable volume/.test(v2) && Math.abs(p1 - p2) <= 1, "build-up and aircraft steps show the same volume figure on the same basis: " + v1 + " | " + v2);
+}
+// touch screen: a tap adds or removes a box without Ctrl or Shift
+{
+  await go("/build"); await js("localStorage.clear()"); await go("/build");
+  const tap = await js(`(async()=>{const s=document.getElementById('acSel');s.value='B787-9';s.dispatchEvent(new Event('change',{bubbles:true}));await new Promise(r=>setTimeout(r,400));
+    const b0=document.getElementById('st1s').textContent;const dt=new DataTransfer();dt.items.add(new File(['AWB,Goods,Pieces,Weight,L,W,H\\n000-40000055,Cartons,3,90,60,40,40\\n'],'t.csv'));const f=document.getElementById('file');f.files=dt.files;f.dispatchEvent(new Event('change'));
+    await new Promise(r=>{const iv=setInterval(()=>{if(document.getElementById('st1s').textContent!==b0){clearInterval(iv);r()}},30)});await new Promise(r=>setTimeout(r,500));
+    const iso=document.getElementById('iso'),hit=i=>{const g=iso.querySelector('[data-i="'+i+'"]');g.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'touch'}));g.dispatchEvent(new MouseEvent('click',{bubbles:true}))};
+    hit(0);await new Promise(r=>setTimeout(r,100));hit(1);await new Promise(r=>setTimeout(r,100));const two=document.getElementById('selBar').innerText;
+    hit(0);await new Promise(r=>setTimeout(r,100));return two+' | '+document.getElementById('selBar').innerText})()`);
+  const tp = tap.replace(/\s+/g, " ").trim();
+  check(/^2 pieces selected/.test(tp) && /\| 1 piece selected/.test(tp), "on a touch screen two taps select two boxes and a third tap removes one: " + tap.replace(/\s+/g, " ").slice(0, 120));
+}
+// home page: the marketplace is described as planned, not live
+{
+  await go("/");
+  const lead = await js("document.querySelector('.lead').innerText");
+  check(/marketplace for the unused kilos is planned next/.test(lead) && !/live capacity marketplace/i.test(await js("document.body.innerText")), "the home page calls the capacity marketplace planned, as the module list does: " + lead.slice(0, 120));
+  await go("/build");
+}
 await js("localStorage.clear()");
 }
 

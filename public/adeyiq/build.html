@@ -177,6 +177,7 @@ details.settings summary{cursor:pointer;font-weight:600;color:var(--muted);font-
 .slot{cursor:pointer;outline:none}
 .slot:focus-visible{outline:2px solid var(--link)}
 .hint{font-size:12px;color:var(--muted)}
+.ontouch{display:none}@media (hover:none){.ontouch{display:inline}.onmouse{display:none}}
 .shc{font-family:var(--mono);font-size:11px;padding:1px 5px;border-radius:4px;border:1px solid var(--line);background:var(--panel2);white-space:nowrap}
 .shc.dg{border-color:var(--dgline);color:var(--dgline)}.shc.cold{border-color:var(--cold);color:var(--cold)}
 .bench{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px;align-items:start}
@@ -395,7 +396,7 @@ body:not(.hubon) .hubf{display:none!important}
     <div class="stage">
       <div>
         <div class="isoWrap"><svg id="iso" viewBox="0 0 640 420" tabindex="0" role="img" aria-label="3D view of the selected ULD with its pieces. Drag or use the arrow keys to turn it."></svg><div class="tip" id="tip" hidden></div></div>
-        <div class="isobar"><button class="btn sm" id="spin" type="button" aria-pressed="true">Auto-rotate</button><button class="btn sm" id="prtUld" type="button" title="Build sheet for this ULD: print, or choose Save as PDF">🖨 Print ULD</button><span class="note">Drag to turn · click a box to select it · Ctrl or Shift + click to add more</span><span class="selbar" id="selBar" hidden></span></div>
+        <div class="isobar"><button class="btn sm" id="spin" type="button" aria-pressed="true">Auto-rotate</button><button class="btn sm" id="prtUld" type="button" title="Build sheet for this ULD: print, or choose Save as PDF">🖨 Print ULD</button><span class="note"><span class="onmouse">Drag to turn · click a box to select it · Ctrl or Shift + click to add more</span><span class="ontouch">Drag to turn · tap boxes to select them, tap again to remove</span></span><span class="selbar" id="selBar" hidden></span></div>
       </div>
       <div class="info" id="info"></div>
     </div>
@@ -427,7 +428,7 @@ body:not(.hubon) .hubf{display:none!important}
     <div class="scroll"><svg id="ac" viewBox="0 0 680 262" role="img" aria-label="Aircraft side view with the cargo decks cut away to show the loaded positions"></svg></div>
     <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:space-between">
       <div class="facts" id="facts"></div>
-      <div class="hint">Drag to move · hover a ULD to see its AWBs and SHC codes · click to select</div>
+      <div class="hint"><span class="onmouse">Drag to move · hover a ULD to see its AWBs and SHC codes · click to select</span><span class="ontouch">Drag to move · tap a ULD to select it and see its AWBs and SHC codes</span></div>
     </div>
     <div class="tip" id="tip2" hidden></div>
   </section>
@@ -568,6 +569,8 @@ $('acSel').innerHTML=Object.entries(GROUPS).map(([g,t])=>`<optgroup label="${t}"
 /* the aircraft chosen last time in this browser (B787-9 the first time) */
 $('acSel').value='B787-9';try{const a=localStorage.getItem('adeyiq-ac');if(a&&AC.some(x=>x.id===a))$('acSel').value=a}catch(e){}
 const acNow=()=>AC.find(a=>a.id===$('acSel').value);
+/* touch screen without hover: hints say tap, and a tap adds or removes a box from the selection */
+const TOUCH=typeof matchMedia==='function'&&matchMedia('(hover: none)').matches;
 
 /* ---------- state ---------- */
 let ships=[],build=null,plan=null,LEARN=null,db=null,user=null,canWrite=null,storeOk=false,mcp=null,selU=null;
@@ -1510,7 +1513,7 @@ function renderInfo(){
    ${handBar(u)}
    ${ov>0?`<div class="warnline" style="background:var(--warn-bg)">Overhang: cargo sticks out ${ov} cm beyond the pallet edge${u.ohg?` · OHG ${u.ohg}% of the next position`:''}.</div>`:''}
    ${u.warn&&u.warn.length?`<div class="warnline">✋ Check: ${u.warn.map(esc).join('; ')}.</div>`:''}
-   <div class="kv" style="margin-top:12px"><span>Volume fill</span><span><b>${pv<1&&pv>0?pv.toFixed(1):fmt(pv)}%</b> (${fmt(u.m3,1)} / ${fmt(u.cap,1)} m³)</span></div><div class="bar" role="img" aria-label="Volume fill ${fmt(pv)}%"><i class="${pv>100?'over':pv>90?'hi':''}" style="width:${Math.min(100,pv)}%"></i></div>
+   <div class="kv" style="margin-top:12px"><span title="Usable volume = contour volume × packing efficiency (Settings). The same figure is shown in step 2.">Volume fill</span><span><b>${pv<1&&pv>0?pv.toFixed(1):fmt(pv)}%</b> (${fmt(u.m3,1)} / ${fmt(u.cap,1)} m³ usable: ${fmt(ULD[u.type].vol,1)} m³ contour × ${fmt(R('rEff'))}% packing)</span></div><div class="bar" role="img" aria-label="Volume fill ${fmt(pv)}%"><i class="${pv>100?'over':pv>90?'hi':''}" style="width:${Math.min(100,pv)}%"></i></div>
    <div class="kv"><span>Max weight</span><span><b>${pw<1&&pw>0?pw.toFixed(1):fmt(pw)}%</b> (${fmt(u.kg)} / ${fmt(u.max)} kg)</span></div><div class="bar" role="img" aria-label="Weight ${fmt(pw)}% of maximum"><i class="${pw>100?'over':pw>90?'hi':''}" style="width:${Math.min(100,pw)}%"></i></div>
    <div class="${hOk?'okline':'err'}">${hOk?'✓':'⚠'} ${pk.notDrawn>0?`Fits the ${esc(T.contour)} by usable volume (3D height shown for the first ${pk.boxes.length} pieces)`:`Height ${fmt(pk.top)} cm within ${esc(T.contour)}`}</div>
    ${u.ldo?(()=>{const s=u.items[0].s,sp=R('rLdSp');return`<div class="note" style="margin-top:4px"><b>Lower-deck overhang</b>: ${Math.max(s.l,s.w)} cm on a 318 cm PMC base. It lies across the lower-deck width on a ${sp} cm spacer, so it takes no extra position: ${s.h} + ${sp} = ${s.h+sp} cm of the 160 cm allowed. Charged on the higher of gross and volumetric weight + ${R('rLdOhg')}%. Check the overhang with the aircraft loading manual.</div>`})():''}${u.cl?`<div class="note" style="margin-top:4px"><b>Centre load</b>: on the main-deck centreline, overhanging into the side and next positions, so it takes both sides of ${u.rows} row${u.rows>1?'s':''} (${u.rows*2} PMC positions). Check the overhang, tie-down and floor limits in the aircraft weight and balance manual.</div>`:''}${u.type==='PGA'&&!u.cl?'<div class="note" style="margin-top:4px">Long cargo on a 20 ft pallet (or two connected pallets) on the main deck.</div>':''}
@@ -1802,7 +1805,7 @@ function renderBench(){
 }
 function setModeBtns(){$('mU').setAttribute('aria-pressed',String(benchMode==='uld'));$('mH').setAttribute('aria-pressed',String(benchMode==='hold'));
   document.querySelectorAll('#rotSeg button').forEach(b=>b.disabled=benchMode==='hold');
-  $('isoHint2').textContent=benchMode==='hold'?'Internal contour of the hold · hover a ULD for AWBs and SHC · click to select it':'Drag to turn · hover a box for AWB and SHC · click to highlight one AWB'}
+  $('isoHint2').textContent=benchMode==='hold'?(TOUCH?'Internal contour of the hold · tap a ULD to select it':'Internal contour of the hold · hover a ULD for AWBs and SHC · click to select it'):(TOUCH?'Drag to turn · tap a box to highlight one AWB':'Drag to turn · hover a box for AWB and SHC · click to highlight one AWB')}
 function setMode2(m){benchMode=m;setModeBtns();tip3.hidden=true;renderBench()}
 function stepIdx(){return{building:1,checked:4,loading:4,done:5}[phase]}
 function renderPanel(){
@@ -1816,7 +1819,7 @@ function renderPanel(){
   el.innerHTML=`<h2>${u.id} · ${esc(cs[0].s.nat||'Cargo')}</h2>
   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="tag" style="background:${k.fill};color:${k.ink}">${k.name}</span><span class="sub">${T.name} · ${cs.length} AWB${cs.length>1?'s':''}${cs.length>1?' consolidated':''}${u.manual?' · built by hand':''}</span></div>
   <ol class="bsteps">${STEPS.map((n,i)=>`<li class="${i<si?'done':(i===si?'now':'')}">${i<si?'✓ ':''}${n}</li>`).join('')}</ol>
-  <div class="stats"><div class="stat"><b class="mono" id="bPcs"></b><span>pieces placed</span></div><div class="stat"><b class="mono" id="bKg"></b><span>of ${kgF(u.max)} cargo max (max gross ${kgF(R(T.maxKey))} less ${kgF(T.tare)} tare)</span></div><div class="stat"><b class="mono" id="bVol"></b><span>volume used</span></div></div>
+  <div class="stats"><div class="stat"><b class="mono" id="bPcs"></b><span>pieces placed</span></div><div class="stat"><b class="mono" id="bKg"></b><span>of ${kgF(u.max)} cargo max (max gross ${kgF(R(T.maxKey))} less ${kgF(T.tare)} tare)</span></div><div class="stat"><b class="mono" id="bVol"></b><span title="Usable volume = contour volume × packing efficiency, as in step 1">of ${fmt(u.cap||T.vol,1)} m³ usable volume</span></div></div>
   <div class="check">${mark(pk.top<=T.H+1)} Height <span class="mono" id="bH"></span> within ${esc(T.contour)}</div>
   <div class="check">${mark(u.kg<=u.max)} ${u.kg<=u.max?`Weight within the ${lim} limit`:`Over the ${lim} limit by ${kgF(u.kg-u.max)}: take pieces off before loading`} · weigh and tag at the scale (to do)</div>
   ${dgs.length?`<div class="check">${mark(!dgBad)} ${dgBad?`DG conflict on this ULD: ${esc(dgBad)}. Do not load: separate these AWBs`:`DG segregation checked on this ULD`} (${dgs.map(c=>esc((c.s.un||'')+' class '+c.s.dg)).join(', ')}) · NOTOC: to be issued by load control</div>`:''}
@@ -1829,7 +1832,7 @@ function renderPanel(){
 }
 function updNums(){const u=curU2();if(!u||!$('bPcs'))return;const pk=packUld(u),vis=shown2==null?pk.boxes:pk.boxes.slice(0,shown2),T=ULD[u.type];
   const kg=vis.reduce((s,b)=>s+b.p.kg,0),vol=vis.reduce((s,b)=>s+(b.x1-b.x0)*(b.y1-b.y0)*(b.z1-b.z0),0)/1e6,h=vis.length?Math.max(...vis.map(b=>b.z1)):0;
-  $('bPcs').textContent=vis.length+' / '+pk.boxes.length;$('bKg').textContent=kgF(kg);$('bVol').textContent=Math.round(vol/T.vol*100)+'%';$('bH').textContent=Math.round(h)+' / '+T.H+' cm'}
+  $('bPcs').textContent=vis.length+' / '+pk.boxes.length;$('bKg').textContent=kgF(kg);$('bVol').textContent=Math.round(vol/(u.cap||T.vol)*100)+'%';$('bH').textContent=Math.round(h)+' / '+T.H+' cm'}
 function stopAnim2(){if(anim2)cancelAnimationFrame(anim2);anim2=null;HA=null;doorOpen=0;['mover','truck','sdoor'].forEach(id=>{const e=document.getElementById(id);if(e)e.remove()})}
 function refresh2(){buildSide();buildXs();buildDet();buildList();renderBench();renderPanel()}
 function startBuild(){
@@ -1975,9 +1978,9 @@ iso.addEventListener('pointermove',e=>{if(drag&&drag.moved)return;const g=e.targ
   tip.innerHTML=`<b style="font-family:var(--mono)">${esc(s.awb)}</b><br>${esc(s.nat)}<br>${s.l}×${s.w}×${s.h} cm · ${fmt(b.p.kg)} kg${s.shc.length?'<br>'+s.shc.map(c=>`<span class="chip">${esc(c)}</span>`).join(''):''}${s.dg?`<br><span class="chip dg">DG ${esc(s.dg)} ${esc(s.un)}</span>`:''}`;
   const r=iso.parentElement.getBoundingClientRect();tip.hidden=false;let x=e.clientX-r.left+12,y=e.clientY-r.top+12;if(x+tip.offsetWidth>r.width)x-=tip.offsetWidth+24;tip.style.left=Math.max(4,x)+'px';tip.style.top=y+'px'});
 /* click a box to select it; Ctrl, Cmd or Shift + click adds or removes; Esc clears */
-let picked=new Set(),pickedU=null,lastMoved=false;
+let picked=new Set(),pickedU=null,lastMoved=false,lastPT='mouse';iso.addEventListener('pointerdown',e=>{lastPT=e.pointerType||'mouse'},true);
 iso.addEventListener('click',e=>{if(lastMoved)return;const u=build&&build.ulds.find(x=>x.id===selU);if(!u)return;if(pickedU!==selU){picked=new Set();pickedU=selU}
-  const g=e.target.closest&&e.target.closest('[data-i]'),multi=e.ctrlKey||e.metaKey||e.shiftKey;
+  const g=e.target.closest&&e.target.closest('[data-i]'),multi=e.ctrlKey||e.metaKey||e.shiftKey||lastPT==='touch'||lastPT==='pen';
   if(!g){if(!multi)picked.clear()}else{const i=+g.dataset.i;if(multi){picked.has(i)?picked.delete(i):picked.add(i)}else picked=picked.size===1&&picked.has(i)?new Set():new Set([i])}
   renderPick();drawIso()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&picked.size){picked.clear();renderPick();drawIso()}});
