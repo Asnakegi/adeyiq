@@ -694,6 +694,13 @@ test("hub: each shipment takes the earliest outbound flight to its destination i
   const t = hub.hubAssign([s("9", { dst: "NBO", rdy: "2026-12-02T09:30" })], H);
   assert.equal(t["9"].k, "tight", "30 min to spare");
 });
+test("hub: cargo that ends at the hub is import (delivered there), not a missed connection", () => {
+  const H = hub.hubClean({ on: true, code: "HUB", flights: [{ id: "a", no: "ADQ801", dst: "XAA", dep: "2026-12-22T12:00" }] });
+  const s = (id, o) => ({ id, shc: [], dg: "", prio: "", thr: false, ...o });
+  const A = hub.hubAssign([s("1", { dst: "HUB", rdy: "2026-12-22T07:00" }), s("2", { dst: "XAA", rdy: "2026-12-22T07:00" }), s("3", { dst: "XBB", rdy: "2026-12-22T07:00" })], H);
+  assert.equal(A["1"].k, "local"); assert.equal(A["1"].f, null, "import is not built for an outbound flight");
+  assert.equal(A["2"].f, "a"); assert.equal(A["3"].k, "noflt", "a real missing flight is still flagged");
+});
 
 // ---------- Module 2 proration: through cargo earns its revenue over the legs, by distance ----------
 const pro = (() => {

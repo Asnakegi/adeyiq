@@ -951,10 +951,11 @@ function hubMct(s,mct){const r=[s.thr?mct.thr:mct.gen];if(s.dg)r.push(mct.dg);if
 const tms=w=>{const t=Date.parse(w||'');return isNaN(t)?null:t};
 const hubDsts=f=>String(f.dst||'').toUpperCase().split(/[\s,\/]+/).filter(Boolean);
 /* each shipment gets the earliest outbound flight to its destination that it can still connect to:
-   k = ok | tight (under an hour to spare) | notime (no ready time: first flight) | miss | noflt (no flight to it) | nodst */
+   k = ok | tight (under an hour to spare) | notime (no ready time: first flight) | miss | noflt (no flight to it) | nodst | local (import: ends at the hub) */
 function hubAssign(list,H){const out={},fl=H.flights.filter(f=>hubDsts(f).length&&tms(f.dep)!=null).sort((a,b)=>tms(a.dep)-tms(b.dep));
   for(const s of list){const need=hubMct(s,H.mct),r=tms(s.rdy),to=fl.filter(f=>hubDsts(f).includes(s.dst));
     if(!s.dst){out[s.id]={f:null,k:'nodst',need};continue}
+    if(H.code&&s.dst===H.code){out[s.id]={f:null,k:'local',need};continue}
     if(!to.length){out[s.id]={f:null,k:'noflt',need};continue}
     if(r==null){out[s.id]={f:to[0].id,k:'notime',need};continue}
     const ok=to.find(f=>(tms(f.dep)-r)/60000>=need),missed=to.filter(f=>tms(f.dep)>r&&(!ok||tms(f.dep)<tms(ok.dep)));
@@ -1008,7 +1009,7 @@ function buildUlds(capLow){const ships=cargoOf();LDO=new Set();
       /* 2 · a new ULD: the type that uses the least space for what is left */
       const lowFull=ulds.filter(u=>u.type==='PMCL').length>=lowCap,tt=lowFull&&types.some(t=>t!=='PMCL')?types.filter(t=>t!=='PMCL'):types;
       const opts=tt.filter(t=>ULD[t].h>=s.h).map(t=>Object.assign({t},spaceCost(t,s,left))).filter(o=>isFinite(o.cost)).sort(lowFull?(a,b)=>a.n-b.n||a.cost-b.cost:(a,b)=>a.cost-b.cost||a.n-b.n);
-      if(!opts.length){offload.push({s,why:whyNoFit(s,types,left)});return}
+      if(!opts.length){offload.push({s,p:left,why:whyNoFit(s,types,left)});return}
       const u=newUld(opts[0].t),k=fitCount(u,s,left);add(u,s,k);left-=k}}
   const tname=t=>ULD[t].name.replace(' · lower deck',' (lower deck)').replace(' · main deck',' (main deck)');
   function whyNoFit(s,types,left){const kp=s.wt/s.pcs,part=left<s.pcs?`${left} of ${s.pcs} pieces not loaded: `:'',T=types.map(t=>ULD[t]);
@@ -1041,7 +1042,7 @@ function buildUlds(capLow){const ships=cargoOf();LDO=new Set();
       if(clashIn(u)){const c=clashIn(u),was=u.id;u=made.find(m=>!clashIn(m)&&!m.ohg)||Object.assign(open(),{dgSplit:true});manualWarn.push(`${s.awb}: kept apart from ${was} (${c}), so it goes on ${u.id}`)}
       while(left>0){const k=fitCount(u,s,left);
         if(k>0){add(u,s,k);left-=k;continue}
-        if(!u.items.length){if(s.h>ULD[t].H||s.wt/s.pcs>u.max){offload.push({s,why:`${left<s.pcs?`${left} of ${s.pcs} pieces not loaded: `:''}${s.h>ULD[t].H?`${s.h} cm high, above the ${ULD[t].H} cm contour of ${tname(t)}`:`one piece weighs ${fmt(s.wt/s.pcs)} kg, heavier than the ${fmt(u.max)} kg cargo limit of ${tname(t)} (max gross less tare)`}: not loaded on ${u.id}`});left=0;break}add(u,s,left); u.warn.push(`${s.awb.slice(-4)}: a ${s.l}×${s.w}×${s.h} cm piece does not fit inside the contour`);left=0;break}
+        if(!u.items.length){if(s.h>ULD[t].H||s.wt/s.pcs>u.max){offload.push({s,p:left,why:`${left<s.pcs?`${left} of ${s.pcs} pieces not loaded: `:''}${s.h>ULD[t].H?`${s.h} cm high, above the ${ULD[t].H} cm contour of ${tname(t)}`:`one piece weighs ${fmt(s.wt/s.pcs)} kg, heavier than the ${fmt(u.max)} kg cargo limit of ${tname(t)} (max gross less tare)`}: not loaded on ${u.id}`});left=0;break}add(u,s,left); u.warn.push(`${s.awb.slice(-4)}: a ${s.l}×${s.w}×${s.h} cm piece does not fit inside the contour`);left=0;break}
         u=open()}});
     made.forEach(m=>{const ls=[...new Set(m.items.map(i=>i.s))];ls.forEach((a,i)=>ls.slice(i+1).forEach(b=>{const c=conflict(a,b);if(c)m.warn.push(`${a.awb.slice(-4)} and ${b.awb.slice(-4)}: ${c}`)}));
       if(m.kg>m.max)m.warn.push(`over the ${fmt(m.max)} kg limit (${fmt(m.kg)} kg)`);m.warn.forEach(w=>manualWarn.push(`${m.id}: ${w}`))});
@@ -1352,7 +1353,7 @@ function drawUldTo(svg,u,yw,hovI,shownN,dz,hi,msg,pick){
   const ws=`fill="none" stroke="${cc}" stroke-width="1.7" stroke-dasharray="6 4" opacity=".95"`;
   [0,T.Dp].forEach(y=>{o+=`<polygon points="${T.prof.map(([x,z])=>P(x,y,z)).join(' ')}" ${ws}/>`});
   T.prof.forEach(([x,z])=>{const[a1,a2]=P(x,0,z).split(','),[b1,b2]=P(x,T.Dp,z).split(',');o+=`<line x1="${a1}" y1="${a2}" x2="${b1}" y2="${b2}" ${ws}/>`});
-  const badge=over>0?`✕ Above the contour by ${over} cm`:pk.notShown>0?`✕ ${pk.notShown} pieces do not fit the contour`:pk.ldo?`⚠ Lower-deck overhang: ${Math.round(pk.ldo.each)} cm each side on a ${pk.ldo.sp} cm spacer · loaded`:ovh>0?`${u.ohg?'⚠ Declared overhang':'✕ Overhang'}: ${ovh} cm beyond the pallet edge`:(pk.notDrawn>0?`✓ Fits by weight and volume · ${pk.boxes.length} of ${pk.boxes.length+pk.notDrawn} pcs drawn`:`✓ Clears contour: ${Math.max(0,Math.round(T.H-pk.top))} cm headroom remaining`);
+  const badge=over>0?`✕ Above the contour by ${over} cm`:pk.notShown>0?`✕ ${pk.notShown} pieces do not fit the contour`:pk.ldo?`⚠ Lower-deck overhang: ${Math.round(pk.ldo.each)} cm each side on a ${pk.ldo.sp} cm spacer · loaded`:ovh>0?`${u.ohg?'⚠ Declared overhang':'✕ Overhang'}: ${ovh} cm beyond the pallet edge`:(pk.notDrawn>0?`✓ Fits by weight and volume · ${pk.boxes.length} of ${pk.boxes.length+pk.notDrawn} pcs drawn`:`✓ Clears contour: ${Math.max(0,Math.round((T.h||T.H)-pk.top))} cm to spare under the ${T.h||T.H} cm build height${T.h&&T.h<T.H?` (outer contour ${T.H} cm)`:''}`);
   const[bx0,by0]=P(T.W/2,T.Dp/2,T.H).split(',').map(Number),bw=badge.length*6.3+20,bxl=Math.max(6,Math.min(VW-bw-6,bx0-bw/2)),byt=Math.max(6,by0-34);
   o+=`<g aria-hidden="true"><rect x="${bxl.toFixed(1)}" y="${byt.toFixed(1)}" width="${bw.toFixed(1)}" height="22" rx="11" fill="${cc}"/><text x="${(bxl+bw/2).toFixed(1)}" y="${(byt+15).toFixed(1)}" text-anchor="middle" font-family="IBM Plex Sans" font-size="12" font-weight="600" fill="#fff">${badge}</text></g>`;
   o+=`<text x="12" y="${VH-12}" font-family="IBM Plex Sans" font-size="12" fill="${cc}">— ${T.contour}</text>`;
@@ -1462,7 +1463,7 @@ function render(){learnDraw();
   if(!nf)$('flags').hidden=true;$('flagBtn').setAttribute('aria-expanded',String(!$('flags').hidden));
   /* recommended aircraft: always shown once there is cargo (after an import too), with a one-click switch */
   const rc=$('rec');rc.hidden=!cg.length;
-  if(cg.length){const r=recommend(cg),b=r.best,cur=r.all.find(x=>x.ac.id===ac.id),fl=x=>x.flights>1?`${x.flights} flights`:'one flight';
+  if(cg.length){const r=recommend(cg),b=r.best,cur=r.all.find(x=>x.ac.id===ac.id),lft=build&&build.ac.id===ac.id?build.offload.filter(o=>o.uld):[],lftKg=lft.reduce((t,o)=>t+o.uld.kg,0),fl=x=>x.ac.id===ac.id&&lft.length?`more than one flight: this plan leaves ${lft.length} ULD${lft.length>1?'s':''} · ${kgF(lftKg)} without a position`:(x.flights>1?`${x.flights} flights`:'one flight')+' (estimate by weight and volume)';
     rc.innerHTML=`<span>✈ Recommended aircraft:</span>`+(b?`<b id="recAc">${esc(b.ac.name)}</b><span class="mut">${kgF(r.kg)} · ${fmt(r.m3,1)} m³ → ${fl(b)} (max payload ${kgF(b.pay)})</span>`+
       (b.ac.id!==ac.id?`<button class="btn outline" type="button" id="recUse">Use the ${esc(b.ac.name)}</button>`:'<span>✓ selected</span>'):'<b>no single aircraft type carries every piece</b>')+
       `<span class="note">On the ${esc(ac.name)}: ${cur.all?fl(cur):`${cur.bad} shipment${cur.bad>1?'s':''} cannot fly on it`} · max payload ${kgF(cur.pay)}${Number(payOwn()[ac.id])>0?' (your figure)':' (placeholder)'}. Planning aid; freighters use pallets, AKE containers are for passenger aircraft.</span>`;
@@ -1488,13 +1489,13 @@ function handBar(u){if(!build||!plan||!plan.C.length)return'';const H=hand(build
     `${u.maxed>0?`<span class="note">Maximized by hand: +${fmt(u.maxed)} kg</span>`:''}${H.on.includes(sg)?'<span class="note">Loaded first by hand</span>':''}</div>`}
 function handAct(id,a){if(!build)return;const ac=build.ac,H=hand(ac.id),u=build.ulds.find(x=>x.id===id);
   if(a==='reset'){setHand(ac.id,{off:[],on:[],max:[]});refresh();toast('Hand changes undone');return}
-  if(!u)return;const sg=uSig(u),k0=u.kg;
+  if(!u)return;const sg=uSig(u),k0=u.kg,offB=new Set(build.offload.filter(o=>o.uld).map(o=>uSig(o.uld)));
   if(a==='off'){H.on=H.on.filter(x=>x!==sg);if(!H.off.includes(sg))H.off.push(sg)}
   if(a==='on'){H.off=H.off.filter(x=>x!==sg);if(!H.on.includes(sg))H.on.push(sg)}
   if(a==='max')H.max.push({t:sg,from:build.ulds.filter(x=>x!==u&&!x.pos).map(uSig)});
   setHand(ac.id,H);refresh();const nu=build&&build.ulds.find(x=>x.id===id);
   if(a==='max'){if(!nu||nu.kg<=k0+1e-6){H.max.pop();setHand(ac.id,H);refresh();toast(`Nothing more fits in ${id} (weight, volume, contour or DG)`)}else toast(`${id} maximized: ${fmt(k0)} → ${fmt(nu.kg)} kg`)}
-  else if(a==='on')toast(nu&&nu.pos?`${id} loaded at ${nu.pos}`:`${id} still not loaded: ${(build.offload.find(o=>o.uld===nu)||{}).why||'no room'}`);
+  else if(a==='on'){const out=build.offload.filter(o=>o.uld&&o.uld!==nu&&!offB.has(uSig(o.uld))).map(o=>o.uld);toast(nu&&nu.pos?`${id} loaded at ${nu.pos}${out.length?` · to make room, ${out.map(x=>`${x.id} (${fmt(x.kg)} kg)`).join(', ')} ${out.length>1?'are':'is'} now offloaded`:''}`:`${id} still not loaded: ${(build.offload.find(o=>o.uld===nu)||{}).why||'no room'}`)}
   else toast(`${id} offloaded by hand`)}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-hact]');if(b){handAct(b.dataset.hu,b.dataset.hact);return}
   const o=e.target.closest&&e.target.closest('[data-open]');if(o&&build){selU=o.dataset.open;hoverI=null;go(1);render();$('info').scrollIntoView({behavior:'smooth',block:'start'})}});
@@ -1904,22 +1905,22 @@ function renderLoad(){
   if(!has){$('st2s').textContent='Positions and weight & balance';$('loadTitle').textContent='Your flight · '+acNow().name;$('loadSub').textContent='';$('hchips').innerHTML='';return}
   const own=Number(payOwn()[build.ac.id])>0;$('payAc').textContent=build.ac.name;$('payMax').value=plan.pay;$('payReset').hidden=!own;
   $('payNote').textContent=own?`Your figure, saved in this browser only · default ${fmt(build.ac.pay)} kg`:'Placeholder default: type your airline’s figure for this flight';
-  const ac=build.ac,lo=R('rIdxF'),hi=R('rIdxA'),idx=plan.index,offN=build.offload.filter(o=>o.uld).length,balOk=(!plan.C.length||(idx>=lo&&idx<=hi))&&!plan.issues.some(i=>i.k==='bad'),bad=!balOk||offN>0,ok=!bad;
-  $('st2s').textContent=plan.C.length?(balOk?(offN?`Balanced ✓ · ${offN} offloaded`:'Balanced ✓'):'Check balance'):'Bulk loading';
+  const ac=build.ac,lo=R('rIdxF'),hi=R('rIdxA'),idx=plan.index,offN=build.offload.filter(o=>o.uld).length,loose=build.offload.filter(o=>!o.uld),looseP=o=>o.p||o.s.pcs,looseKg=loose.reduce((t,o)=>t+o.s.wt/o.s.pcs*looseP(o),0),pool=HUB.on&&!HUB.sel&&HUB.flights.length>0,balOk=(!plan.C.length||(idx>=lo&&idx<=hi))&&!plan.issues.some(i=>i.k==='bad'),bad=!balOk||offN>0||loose.length>0||pool,ok=!bad;
+  $('st2s').textContent=plan.C.length?(balOk?(offN||loose.length?`Balanced ✓ · ${offN+loose.length} offloaded`:'Balanced ✓'):'Check balance'):'Bulk loading';
   SL=slotsOf();
   const keep=selUid&&findUld(selUid);
   if(keep){sel2=keep.sl.key;side2=keep.u.side}
   else if(!curSlot()){const f=SL.find(s=>s.ulds.length)||SL.find(s=>s.bulk)||SL[0];sel2=f?f.key:null;side2=f&&f.ulds[0]?f.ulds[0].side:null;selUid=f&&f.ulds[0]?f.ulds[0].id:null}
   const a=SIDE[ac.id],role=ac.g==='belly'?'Passenger · lower deck':ac.g==='freighter'?(ac.low?'Freighter · main and lower deck':'Converted freighter · main deck, bulk lower deck'):ac.akh?'Narrow-body · AKH containers and bulk':'Narrow-body · bulk holds';
   const loaded=SL.flatMap(s=>s.ulds),kg=loaded.reduce((s,u)=>s+u.kg,0)+(build.bulk||[]).reduce((s,h)=>s+h.usedKg,0),dg=loaded.some(u=>u.flags.has('DG'))||(build.bulk||[]).some(h=>h.items.some(s=>s.dg));
-  $('loadTitle').textContent='Your flight · '+ac.name;$('loadSub').textContent='Tonight · '+role;
-  $('hchips').innerHTML=(plan.C.length?`<span class="hchip">${loaded.length} ULDs</span>`:'<span class="hchip">Bulk only</span>')+`<span class="hchip">${kgF(kg)}</span>${dg?'<span class="hchip bad">DG · NOTOC</span>':''}<span class="hchip ${ok?'ok':'bad'}">${ok?'✓ Within limits':balOk?`⚠ ${offN} ULD${offN>1?'s':''} offloaded`:'⚠ Check the load'}</span>`;
+  const hf=HUB.on&&HUB.sel&&hubF(HUB.sel);$('loadTitle').textContent=hf?`${hf.no||'Flight'} → ${hf.dst||'?'} · ${ac.name}`:pool?`All hub cargo (not a flight) · ${ac.name}`:'Your flight · '+ac.name;$('loadSub').textContent=(hf?`Departs ${hubWhen(hf.dep)} · `:'')+role;
+  $('hchips').innerHTML=(plan.C.length?`<span class="hchip">${loaded.length} ULDs</span>`:'<span class="hchip">Bulk only</span>')+`<span class="hchip">${kgF(kg)}</span>${dg?'<span class="hchip bad">DG · NOTOC</span>':''}<span class="hchip ${ok?'ok':'bad'}">${ok?'✓ Within limits':!balOk?'⚠ Check the load':offN?`⚠ ${offN} ULD${offN>1?'s':''} offloaded`:loose.length?`⚠ ${loose.length} shipment${loose.length>1?'s':''} not built`:'⚠ Not a flight plan'}</span>`;
   const lowRows=(ac.low?ac.low.fwd.rows+ac.low.aft.rows:ac.akh?ac.akh.fwd.rows+ac.akh.aft.rows:0);
   $('facts').textContent=`${ac.name} · length ${a.len} m · fuselage ${a.dia} m`+(ac.main?` · main deck ${mainPos(ac)} pallet positions`:'')+(lowRows?` · lower deck ${lowRows*2} ${ac.akh?'AKH':'LD3'}${ac.low&&ac.low.fwd.pal?` or ${ac.low.fwd.pal+ac.low.aft.pal} pallet`:''} positions`:'')+(build.bulk?` · bulk ${fmt(Object.values(ac.bulkHolds).reduce((s,h)=>s+h.m3,0),1)} m³`:'');
   setModeBtns();refresh2();
-  const al=[...build.offload.filter(o=>o.uld).map(o=>({k:'bad',t:`${o.uld.id}: ${o.why}`,u:o.uld})),...plan.issues];
+  const al=[...build.offload.filter(o=>o.uld).map(o=>({k:'bad',t:`${o.uld.id}: ${o.why}`,u:o.uld})),...(pool?[{k:'bad',t:`Hub plan: all cargo is pooled here, including import and cargo without a connection. This is not a flight plan: pick “Build this flight” for an outbound flight.`}]:[]),...plan.issues];
   const offL=al.filter(x=>x.u),offKgL=offL.reduce((s,x)=>s+x.u.kg,0);
-  $('loadAlerts').innerHTML=al.length?(offL.length?`<div class="alert bad">⛔<div style="min-width:0;flex:1"><span>${offL.length} ULD${offL.length>1?'s':''} offloaded · ${kgF(offKgL)}</span><details class="fgrp"><summary>Show them · load one by hand</summary><ul>${offL.map(x=>`<li><b>${esc(x.u.id)}</b> · ${fmt(x.u.kg)} kg · ${esc(x.t.slice(x.u.id.length+2).replace(/ of the .*$/,' reached').replace(/ for \S+ \(.*$/,''))} <button class="btn sm" type="button" data-hact="on" data-hu="${esc(x.u.id)}">⬆ Load</button> <button class="btn sm ghost" type="button" data-open="${esc(x.u.id)}">See</button></li>`).join('')}</ul></details></div></div>`:'')+
+  $('loadAlerts').innerHTML=al.length||loose.length?(loose.length?`<div class="alert bad">⛔<div style="min-width:0;flex:1"><span>${loose.length} shipment${loose.length>1?'s':''} not built into any ULD · ${loose.reduce((t,o)=>t+looseP(o),0)} pcs · ${kgF(looseKg)}: left behind</span><details class="fgrp"><summary>Show them</summary><ul>${loose.map(o=>`<li><b>${esc(o.s.awb)}</b> · ${looseP(o)} of ${o.s.pcs} pcs · ${fmt(o.s.wt/o.s.pcs*looseP(o))} kg · ${esc(o.why)}</li>`).join('')}</ul></details></div></div>`:'')+(offL.length?`<div class="alert bad">⛔<div style="min-width:0;flex:1"><span>${offL.length} ULD${offL.length>1?'s':''} offloaded · ${kgF(offKgL)}</span><details class="fgrp"><summary>Show them · load one by hand</summary><ul>${offL.map(x=>`<li><b>${esc(x.u.id)}</b> · ${fmt(x.u.kg)} kg · ${esc(x.t.slice(x.u.id.length+2).replace(/ of the .*$/,' reached').replace(/ for \S+ \(.*$/,''))} <button class="btn sm" type="button" data-hact="on" data-hu="${esc(x.u.id)}">⬆ Load</button> <button class="btn sm ghost" type="button" data-open="${esc(x.u.id)}">See</button></li>`).join('')}</ul></details></div></div>`:'')+
     al.filter(x=>!x.u).map(x=>`<div class="alert ${x.k}">${x.k==='bad'?'⛔':'ℹ'}<span>${esc(x.t)}</span></div>`).join(''):'<div class="alert ok">✓<span>All ULDs placed, within limits, dangerous goods kept apart.</span></div>';
   $('comp').innerHTML=plan.C.length?`<div class="tbl"><table><thead><tr><th>Hold</th><th class="num">Used</th><th class="num">kg</th><th class="num">Limit</th></tr></thead><tbody>${plan.C.map(c=>`<tr><td>${c.name}</td><td class="num">${Math.round((c.fill??(c.used-(c.lead||0)))/c.len*100)}%</td><td class="num">${fmt(c.kg)}</td><td class="num">${fmt(c.maxKg)}</td></tr>`).join('')}<tr id="payTr"><td><b>Aircraft payload</b></td><td class="num">${Math.round(plan.onBoard/plan.pay*100)}%</td><td class="num">${fmt(plan.onBoard)}</td><td class="num">${fmt(plan.pay)}</td></tr></tbody></table></div><p class="note">Planning aid with placeholder limits; the load sheet comes from the airline's approved weight-and-balance system.</p>`:'';
 }
@@ -2349,6 +2350,7 @@ const hm=m=>m==null?'–':`${m<0?'−':''}${Math.floor(Math.abs(m)/60)}h${String
 function hubTag(s){if(!HUB.on)return'';const a=HUBA[s.id]||{},f=a.f&&hubF(a.f),r=`${esc(s.org||HUB.code||'hub')} → ${esc(s.dst||'?')}`,st=s.st==='booked'?' · booked, not arrived':'';
   if(a.k==='ok'||a.k==='tight')return ` · ${r} on ${esc(f.no||'flight')} · waits ${hm(a.wait)} (${hm(a.slack)} to spare)${a.k==='tight'?' <span class="chip dg">tight</span>':''}${st}`;
   if(a.k==='notime')return ` · ${r} on ${esc(f.no||'flight')} · no ready time${st}`;
+  if(a.k==='local')return ` · ${r} · import: delivered at the hub, no outbound flight${st}`;
   return ` · ${r} <span class="chip dg">${a.k==='miss'?'misses connection':a.k==='noflt'?'no flight to '+esc(s.dst):'no destination'}</span>${st}`}
 function hubDraw(){const card=$('hubCard');if(!card)return;document.body.classList.toggle('hubon',HUB.on);if(!HUB.on)return;
   if(document.activeElement!==$('hubCode'))$('hubCode').value=HUB.code;
@@ -2356,19 +2358,19 @@ function hubDraw(){const card=$('hubCard');if(!card)return;document.body.classLi
   g.querySelectorAll('[data-mct]').forEach(i=>{if(document.activeElement!==i)i.value=HUB.mct[i.dataset.mct]});
   const acOpt=v=>AC.map(a=>`<option value="${a.id}"${a.id===v?' selected':''}>${esc(a.name)}</option>`).join('');
   $('hubFlights').innerHTML=`<div class="tbl"><table class="hubtbl"><thead><tr><th>Outbound flight</th><th>To</th><th>Departs</th><th>Aircraft</th><th></th></tr></thead><tbody>${HUB.flights.map(f=>`<tr><td><input data-hf="${f.id}" data-k="no" value="${esc(f.no)}" maxlength="12" placeholder="ADQ601" aria-label="Flight number"></td><td><input data-hf="${f.id}" data-k="dst" value="${esc(f.dst)}" maxlength="24" placeholder="NBO" aria-label="Destination"></td><td><input type="datetime-local" data-hf="${f.id}" data-k="dep" value="${esc(f.dep)}" aria-label="Departure"></td><td><select data-hf="${f.id}" data-k="ac" aria-label="Aircraft">${acOpt(f.ac)}</select></td><td><button class="x" type="button" data-hdel="${f.id}" aria-label="Remove flight">×</button></td></tr>`).join('')}</tbody></table></div><button class="btn sm ghost" id="hubAdd" type="button">＋ Add outbound flight</button>`;
-  const sel=HUB.sel&&hubF(HUB.sel);$('hubSelTxt').innerHTML=sel?`Building <b>${esc(sel.no||'flight')}</b> → ${esc(sel.dst)}: ${cargoOf().length} shipments · <button class="btn link" id="hubAll" type="button">Show all cargo</button>`:'';
+  const sel=HUB.sel&&hubF(HUB.sel);$('hubSelTxt').innerHTML=sel?`Building <b>${esc(sel.no||'flight')}</b> → ${esc(sel.dst)}: ${cargoOf().length} shipments · <button class="btn link" id="hubAll" type="button">Show all cargo (not a flight plan)</button>`:'';
   const fl=HUB.flights.slice().sort((a,b)=>(tms(a.dep)||0)-(tms(b.dep)||0)),rows=fl.map(f=>{const L=ships.filter(s=>(HUBA[s.id]||{}).f===f.id),ac=AC.find(a=>a.id===f.ac),kg=L.reduce((t,s)=>t+s.wt,0),pay=ac?payMax(ac):0;
     const org={};L.forEach(s=>{const o=s.org||HUB.code||'hub';org[o]=(org[o]||0)+1});const bk=L.filter(s=>s.st==='booked'),rd=L.map(s=>tms(s.rdy)).filter(t=>t!=null).sort((a,b)=>a-b),tight=L.filter(s=>HUBA[s.id].k==='tight').length;
     const close=tms(f.dep)!=null?hubWhen(tms(f.dep)-HUB.mct.close*60000):'–',clk=t=>new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
     return `<div class="hubrow${f.id===HUB.sel?' on':''}"><div style="min-width:0;flex:1"><div><b>${esc(f.no||'(no number)')}</b> → ${esc(f.dst||'?')} · departs ${hubWhen(f.dep)} · ${esc(ac?ac.name:'no aircraft')}</div>
       <div class="note">${L.length} shipment${L.length===1?'':'s'} · ${fmt(kg)} kg${pay?` of ${fmt(pay)} kg max payload${kg>pay?' <span class="chip dg">over payload</span>':''}`:''}${L.length?` · from ${Object.entries(org).sort((a,b)=>b[1]-a[1]).map(([o,n])=>`${esc(o)} ${n}`).join(', ')}`:''}${bk.length?` · ${bk.length} booked, not arrived (${fmt(bk.reduce((t,s)=>t+s.wt,0))} kg)`:''}${rd.length?` · cargo ready ${clk(rd[0])}–${clk(rd[rd.length-1])}, build-up close-out ${close}`:` · close-out ${close}`}${tight?` · <span class="chip dg">${tight} tight</span>`:''}</div></div>
       ${L.length?`<button class="btn sm" type="button" data-hbuild="${f.id}">${f.id===HUB.sel?'✓ Building':'Build this flight'}</button>`:''}</div>`}).join('');
-  const bad=ships.filter(s=>['miss','noflt','nodst'].includes((HUBA[s.id]||{}).k)),nt=ships.filter(s=>(HUBA[s.id]||{}).k==='notime').length;
+  const imp=ships.filter(s=>(HUBA[s.id]||{}).k==='local'),bad=ships.filter(s=>['miss','noflt','nodst'].includes((HUBA[s.id]||{}).k)),nt=ships.filter(s=>(HUBA[s.id]||{}).k==='notime').length;
   const why=s=>{const a=HUBA[s.id];if(a.k==='nodst')return'no destination: add one in the cargo list';if(a.k==='noflt')return`no outbound flight to ${esc(s.dst)}: add one above`;
     const m=(a.missed||[]).map(hubF).filter(Boolean);return`ready ${hubWhen(s.rdy)}, needs ${hm(a.need)} MCT${m.length?`, ${esc(m[m.length-1].no||'the flight')} departs ${hm(a.gap)} later`:''}; no later flight to ${esc(s.dst)}: add one or change the ready time`};
   $('hubBoard').innerHTML=(rows||'<p class="note">Add the outbound flights from the hub. Each shipment needs a destination and, for a connection check, the time it is ready at the hub.</p>')
     +(bad.length?`<div class="alert bad" style="margin-top:8px">⛔<div style="min-width:0;flex:1"><b>${bad.length} shipment${bad.length>1?'s':''} without a connection</b><ul>${bad.map(s=>`<li><b>${esc(s.awb)}</b> ${esc(s.org||HUB.code||'hub')} → ${esc(s.dst||'?')}: ${why(s)}</li>`).join('')}</ul></div></div>`:'')
-    +(nt?`<p class="note">${nt} shipment${nt>1?'s have':' has'} no ready time and ${nt>1?'are':'is'} put on the first flight to the destination: add the arrival or ready time to check the connection.</p>`:'')}
+    +(imp.length?`<p class="note">Import: ${imp.length} shipment${imp.length>1?'s':''} (${fmt(imp.reduce((t,s)=>t+s.wt,0))} kg) end${imp.length>1?'':'s'} at ${esc(HUB.code)}: delivered at the hub, not built for an outbound flight.</p>`:'')+(nt?`<p class="note">${nt} shipment${nt>1?'s have':' has'} no ready time and ${nt>1?'are':'is'} put on the first flight to the destination: add the arrival or ready time to check the connection.</p>`:'')}
 function hubPick(id){HUB.sel=HUB.sel===id?'':id;const f=hubF(HUB.sel);hubSave();
   if(f&&f.ac&&AC.some(a=>a.id===f.ac)&&$('acSel').value!==f.ac){$('acSel').value=f.ac;$('acSel').dispatchEvent(new Event('change'))}else refresh();
   toast(f?`Building ${f.no||'the flight'} → ${f.dst}: ${cargoOf().length} shipments from the hub`:'Showing all cargo')}

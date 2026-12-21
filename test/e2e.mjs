@@ -223,6 +223,24 @@ console.log("\nModule 2: access code, rate, priority, currency");
   await js("localStorage.removeItem('adeyiq-m2');localStorage.removeItem('adeyiq-ships')");
 }
 
+console.log("\nExpert user test: refused cargo on the aircraft screen, usable height");
+{
+// a shipment refused at build time stays visible on the aircraft screen and the status is not green
+const tower = await load777("AWB,Goods,Pieces,Weight,L,W,H\n000-40000011,Tower,1,900,160,150,320\n000-40000022,Cartons,4,400,100,80,60\n");
+const tw = await js("({chips:document.getElementById('hchips').innerText,alerts:document.getElementById('loadAlerts').innerText})");
+check(/1 shipment not built/.test(tw.chips) && !/Within limits/.test(tw.chips) && /1 shipment not built into any ULD · 1 pcs · 900 kg/.test(tw.alerts) && tower.st2 === "Balanced ✓ · 1 offloaded", "the 320 cm tower refused at build time is listed on the aircraft screen and the status is not green: " + tw.chips.replace(/\s+/g, " ") + " | " + tower.st2);
+// headroom is measured to the 160 cm lower-deck build height, not the 163 cm outer contour
+{
+  await go("/build"); await js("localStorage.clear()"); await go("/build");
+  await js(`(async()=>{const s=document.getElementById('acSel');s.value='B787-9';s.dispatchEvent(new Event('change',{bubbles:true}));await new Promise(r=>setTimeout(r,400));
+    const b0=document.getElementById('st1s').textContent;const dt=new DataTransfer();dt.items.add(new File(['AWB,Goods,Pieces,Weight,L,W,H\\n000-40000033,Case,1,250,90,80,160\\n'],'h.csv'));const f=document.getElementById('file');f.files=dt.files;f.dispatchEvent(new Event('change'));
+    await new Promise(r=>{const iv=setInterval(()=>{if(document.getElementById('st1s').textContent!==b0){clearInterval(iv);r()}},30)});await new Promise(r=>setTimeout(r,500))})()`);
+  const hd = await js("document.body.innerText.match(/Clears contour[^\\n]*/)?.[0]||''");
+  check(/0 cm to spare under the 160 cm build height \(outer contour 163 cm\)/.test(hd), "a 160 cm case shows no room to spare under the 160 cm build height: " + hd);
+}
+await js("localStorage.clear()");
+}
+
 console.log("\nHub plan: connection times, outbound flights, mix of origins");
 {
   await go("/build");
@@ -243,6 +261,14 @@ console.log("\nHub plan: connection times, outbound flights, mix of origins");
   check(await js("document.getElementById('cargo').innerText.includes('ACC → NBO on ADQ601')"), "the cargo list shows origin, destination and the connecting flight");
   await js("document.querySelector('[data-hbuild]').click()"); await sleep(1200);
   check((await js("document.getElementById('hubSelTxt').innerText")).includes("Building ADQ601 → NBO: 2 shipments") && (await js("document.getElementById('cargoN').textContent")).startsWith("2 ·") && /ULD/.test(await js("document.getElementById('st1s').textContent")), "Build this flight builds only that flight's mixed cargo");
+  await js("document.getElementById('toLoad').click()"); await sleep(1200);
+  const hd = await js("document.getElementById('loadTitle').textContent+' | '+document.getElementById('loadSub').textContent");
+  check(/^ADQ601 → NBO · /.test(hd) && /Departs 15 Jan/.test(hd) && !/Tonight/.test(hd), "the aircraft header names the outbound flight and its departure, not 'Tonight': " + hd);
+  await js("document.getElementById('hubAll').click()"); await sleep(1000);
+  const pl = await js("document.getElementById('loadTitle').textContent+' | '+document.getElementById('hchips').innerText+' | '+document.getElementById('loadAlerts').innerText");
+  check(/All hub cargo \(not a flight\)/.test(pl) && !/Within limits/.test(pl) && /This is not a flight plan/.test(pl), "all hub cargo pooled on one aircraft is marked as not a flight plan: " + pl.replace(/\s+/g, " ").slice(0, 160));
+  await js("document.getElementById('st1').click()"); await sleep(300);
+  await js("document.querySelector('[data-hbuild]').click()"); await sleep(1000);
   await js("document.getElementById('hubAll').click()"); await sleep(800);
   check((await js("document.getElementById('cargoN').textContent")).startsWith("4 ·"), "Show all cargo goes back to the whole list");
   await js("document.getElementById('hubOff').click()"); await sleep(400);
@@ -626,7 +652,12 @@ check(p1.pay === "250000" && p1.reset && /"B777F":250000/.test(p1.saved || "") &
 await js(`(async()=>{document.getElementById('payReset').click();await new Promise(r=>setTimeout(r,800))})()`);
 const p2 = await payState();
 check(p2.pay === "102000" && !p2.reset && !/B777F/.test(p2.saved || "") && kgOf(p2.tr) <= 102000, `"Use default" goes back to the 102,000 kg placeholder (${p2.pay}, ${p2.tr.replace(/\s+/g, " ")})`);
-
+// expert user test: the recommendation counts the ULDs left without a position; a hand load names the ULD it pushes off
+const rec = await js("document.getElementById('rec').innerText");
+check(/more than one flight: this plan leaves \d+ ULDs? · [\d.,]+ (kg|t) without a position/.test(rec) && !/→ one flight/.test(rec), "with pallets left behind, the 777F is not called one flight: " + rec.replace(/\s+/g, " ").slice(0, 200));
+const swap = await js(`(async()=>{const b=document.querySelector('#loadAlerts [data-hact="on"]');if(!b)return'';const id=b.dataset.hu;b.click();await new Promise(r=>setTimeout(r,900));return id+' | '+document.getElementById('toast').textContent})()`);
+check(/loaded at \S+ · to make room, PMC\d+ \([\d,]+ kg\)/.test(swap) || /still not loaded/.test(swap), "loading an offloaded pallet by hand names the pallet it pushes off: " + swap);
+await js("(async()=>{const b=document.querySelector('[data-hact=\"reset\"]');if(b)b.click();await new Promise(r=>setTimeout(r,600))})()");
 // step 1 after an import: the not-loaded list stays closed behind one clear line (ULDs and tonnes), the recommended
 // aircraft is shown and one click switches to it; the less frequent tools sit behind "More tools"
 const rc = await js(`(async()=>{document.getElementById('st1').click();const s=document.getElementById('acSel');s.value='B787-9';s.dispatchEvent(new Event('change',{bubbles:true}));await new Promise(r=>setTimeout(r,1500));
