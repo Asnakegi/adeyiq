@@ -102,6 +102,37 @@ test("Excel manifest rows: header found by name, ULD group rows, BULK, thousands
   assert.throws(() => parseManifestRows([["AWB", "Goods"]]), /pieces and weight columns/);
 });
 
+test("CargoSpot Manifest per ULD Excel layout: merged-cell offsets, pieces of total, codes under OFFICIAL USE", () => {
+  // same shape as the real export (values invented): page header, header row, ULD rows, AWB rows, totals, BULK
+  const e = (n: number) => Array(n).fill("");
+  const row = (cells: Record<number, string>) => { const r = e(34); for (const [i, v] of Object.entries(cells)) r[Number(i)] = v; return r; };
+  const r = parseManifestRows([
+    e(5), row({ 0: " Air Cargo Manifest" }), row({ 0: "Date Prepared:", 1: "21-Dec-2026  22:33" }),
+    row({ 0: "Owner or Operator:", 1: "Adey Air", 2: "Manifest No:", 3: "100001" }), row({ 0: "Registration:", 1: "ADIQ1", 2: "Customs Ref:" }),
+    row({ 0: "Point of Loading:", 1: "XHQ", 2: "Flight No./Date: ", 3: "AD", 4: "801", 5: "22-Dec-2026", 6: "Point of Unloading:", 7: "XAA" }),
+    row({ 0: "AIR WAYBILL", 5: "PIECES", 10: "WEIGHT", 16: "NATURE OF GOODS", 22: "USE BY OWNER/OPERATOR", 32: "P", 33: "OFFICIAL USE" }),
+    row({ 0: "PMC10001AD" }),
+    row({ 0: "000-10000001", 4: "2", 8: "638.0", 16: "BERRIES", 23: "XHQ-XAA", 27: "XOO-XHQ", 31: "U", 33: "PEF PEP PER" }),
+    row({ 2: "Perishable fruit" }),
+    row({ 0: "Total: ", 3: "2", 6: "Pcs", 9: "638.0", 14: "kg" }),
+    row({ 0: "PMC10002AD" }),
+    row({ 0: "000-20000002", 4: "200 / 3,500", 8: "2539.6", 11: "/", 12: "44,530.00", 16: "FLOWERS", 23: "XHQ-XAA", 27: "XOO-XHQ", 31: "U", 33: "PEF PER SPX" }),
+    row({ 0: "Total: ", 3: "200", 6: "Pcs", 9: "2,539.6", 14: "kg" }),
+    row({ 0: "BULK" }),
+    row({ 0: "000-20000002", 4: "47 / 3,500", 8: "685.0", 11: "/", 12: "44,530.00", 16: "FLOWERS", 23: "XHQ-XAA", 33: "PEF PER SPX" }),
+    row({ 0: "Total: ", 3: "47", 6: "Pcs", 9: "685.0", 14: "kg" }),
+  ]);
+  assert.deepEqual(r.flight, { no: "AD801", date: "22-Dec-2026", org: "XHQ", reg: "ADIQ1" });
+  assert.deepEqual(r.lines.map((l) => [l.awb, l.uld, l.pcs, l.totalPcs ?? 0, l.wt, l.org, l.dst, l.shc.join(" ")]), [
+    ["000-10000001", "PMC10001AD", 2, 0, 638, "XHQ", "XAA", "PEF PEP PER"],
+    ["000-20000002", "PMC10002AD", 200, 3500, 2539.6, "XHQ", "XAA", "PEF PER SPX"],
+    ["000-20000002", "BULK", 47, 3500, 685, "XHQ", "XAA", "PEF PER SPX"],
+  ]);
+  assert.equal(r.lines[0].nat, "BERRIES · Perishable fruit", "a text line under an AWB is the rest of its description");
+  assert.deepEqual([r.totals.ulds, r.totals.pcs, r.totals.kg, r.totals.bulkKg], [2, 249, 3862.6, 685]);
+  assert.ok(!r.warnings.some((w) => /skipped|not read/.test(w)), r.warnings.join(" | "));
+});
+
 // ---------- API ----------
 let ip = 0;
 const req = (body: string, type = "text/plain", h: Record<string, string> = {}) =>
