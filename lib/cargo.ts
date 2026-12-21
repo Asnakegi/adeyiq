@@ -179,6 +179,26 @@ export function parseManifestRows(rows: unknown[][]): ImportResult {
   const col: Record<string, number> = {};
   for (const [k, re] of COLS) col[k] = head.findIndex((h, i) => re.test(h) && !Object.values(col).includes(i));
   if (col.pcs < 0 || col.wt < 0) throw new Error("the header needs pieces and weight columns");
+  /* printed manifests (CargoSpot "Manifest per ULD" to Excel) use merged cells: a value can sit up to two columns
+     left of its header, so the nearest filled cell is read */
+  const near = (r: unknown[], i: number, skip: number[] = []) => {
+    if (i < 0) return "";
+    for (const j of [i, i - 1, i - 2, i + 1]) if (j > col.awb && !skip.includes(j) && !Object.entries(col).some(([k, c]) => c === j && c !== i && k !== "awb") && cell(r, j)) return cell(r, j);
+    return "";
+  };
+  const num = (v: string) => Number(v.replace(/,(?=\d{3}\b)/g, "").replace(",", ".").replace(/[^\d.]/g, ""));
+  /* flight from the page header: "Flight No./Date:", carrier, number, date; "Registration:"; "Point of Loading:" */
+  let flight: Flight | null = null;
+  const label = (re: RegExp) => {
+    for (const r of rows.slice(0, hi)) {
+      if (!Array.isArray(r)) continue;
+      const i = r.findIndex((c) => re.test(String(c ?? "")));
+      if (i >= 0) return r.slice(i + 1).map((c) => String(c ?? "").trim()).filter(Boolean);
+    }
+    return [];
+  };
+  const fn = label(/flight\s*no/i);
+  if (fn.length >= 2 && /^[A-Z0-9]{2}$/i.test(fn[0])) flight = { no: (fn[0] + fn[1]).toUpperCase(), date: fn[2] || "", org: (label(/point of loading/i)[0] || "").toUpperCase().slice(0, 3), reg: (label(/registration/i)[0] || "").toUpperCase() };
   const lines: CargoLine[] = [];
   let uld = "BULK", skipped = 0;
   for (const r of rows.slice(hi + 1)) {
@@ -186,22 +206,32 @@ export function parseManifestRows(rows: unknown[][]): ImportResult {
     const awb = normAwb(cell(r, col.awb));
     if (!awb) {
       const u = r.map((c) => String(c ?? "").trim().toUpperCase()).find((c) => uldTypeOf(c) && c !== "");
+      const filled = r.map((c) => String(c ?? "").trim()).filter(Boolean);
       if (u) uld = uldTypeOf(u) === "BULK" ? "BULK" : u.replace(/\s+/g, "");
-      else if (r.some((c) => String(c ?? "").trim())) skipped++;
+      /* a text line under an AWB line is the rest of its goods description */
+      else if (lines.length && filled.length === 1 && !/\d/.test(filled[0]) && !/^total/i.test(filled[0])) lines[lines.length - 1].nat = (lines[lines.length - 1].nat + " · " + filled[0]).slice(0, 80);
+      else if (r.some((c) => String(c ?? "").trim()) && !/^(total|page|date prepared|air waybill)/i.test(String(r.find((c) => String(c ?? "").trim()) ?? "").trim())) skipped++;
       continue;
     }
-    const pcs = Number(cell(r, col.pcs).replace(/[^\d.]/g, "")), wt = Number(cell(r, col.wt).replace(/,(?=\d{3}\b)/g, "").replace(",", ".").replace(/[^\d.]/g, ""));
+    /* pieces may read "200 / 3,500": pieces on this ULD of the AWB's total */
+    const pv = near(r, col.pcs), pm = pv.match(/^([\d,]+)\s*(?:\/\s*([\d,]+))?$/);
+    const pcs = pm ? num(pm[1]) : num(pv), wt = num(near(r, col.wt));
     if (!(pcs > 0) || !(wt > 0)) { warnings.push(`${awb}: pieces or weight missing, line not read`); continue; }
     const id = col.uld >= 0 && cell(r, col.uld) ? cell(r, col.uld).toUpperCase().replace(/\s+/g, "") : uld;
-    const shc = cell(r, col.shc).toUpperCase().split(/[^A-Z]+/).filter((c) => c.length === 3);
+    const cells = r.map((c) => String(c ?? "").trim().toUpperCase());
+    /* no SHC column: a cell of 3-letter codes only ("PEF PER EAP"); no origin/destination columns: "XHQ-XAA" */
+    const shcCell = col.shc >= 0 ? cell(r, col.shc).toUpperCase() : cells.find((c, i) => i !== col.nat && /^[A-Z]{3}(\s+[A-Z]{3})+$/.test(c)) || "";
+    const shc = shcCell.split(/[^A-Z]+/).filter((c) => c.length === 3);
+    const od = cells.find((c) => /^[A-Z]{3}-[A-Z]{3}$/.test(c)) || "";
     const vol = Number(cell(r, col.vol).replace(",", "."));
-    const line: CargoLine = { awb, org: cell(r, col.org).toUpperCase().slice(0, 3), dst: cell(r, col.dst).toUpperCase().slice(0, 3), pcs, wt: round(wt), nat: cell(r, col.nat).slice(0, 60), shc, dg: dgOf(shc), uld: uldTypeOf(id) === "BULK" ? "BULK" : id, uldType: uldTypeOf(id), sizes: [] };
+    const line: CargoLine = { awb, org: (cell(r, col.org) || od.slice(0, 3)).toUpperCase().slice(0, 3), dst: (cell(r, col.dst) || od.slice(4)).toUpperCase().slice(0, 3), pcs, wt: round(wt), nat: near(r, col.nat).slice(0, 60), shc, dg: dgOf(shc), uld: uldTypeOf(id) === "BULK" ? "BULK" : id, uldType: uldTypeOf(id), sizes: [] };
+    if (pm && pm[2] && num(pm[2]) !== pcs) line.totalPcs = num(pm[2]);
     if (vol > 0) line.m3 = vol;
     if (!awbCheckOk(awb)) warnings.push(`${awb}: check digit does not match`);
     lines.push(line);
   }
   if (skipped) warnings.push(`${skipped} row${skipped > 1 ? "s" : ""} without an AWB or ULD number skipped`);
-  return finish("manifest-rows", null, lines, warnings);
+  return finish("manifest-rows", flight, lines, warnings);
 }
 
 /* ---------- DIM text ---------- */

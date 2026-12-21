@@ -22,8 +22,19 @@ Rules that hold for every connection:
 | Hub plan | ready time at hub, onward flight | Transfer Monitoring; Import Flight Check-In | FFM of the inbound flight, FSU status |
 | 3 Capacity marketplace | space left per flight | Flight Utilization (master data), flight lists | booking API (partner) |
 
-Verified: the screens and reports listed were seen in CargoSpot menus (20 Dec 2026). Not verified: field names of
-the Excel export (no file has been downloaded yet) and the content of CHAMP's partner APIs (behind registration).
+Verified: the screens and reports listed were seen in CargoSpot menus (20 Dec 2026). On 21 Dec 2026 both readers
+were checked on one real departed 777F flight (43 lines, 37 ULDs plus bulk), read only and kept on the owner's
+computer: the FFM and the Excel export gave the same AWB, ULD, pieces, weight and SHC on every line, and the same
+totals as CargoSpot's departure record. Not verified: the content of CHAMP's partner APIs (behind registration).
+
+Where to find them in CargoSpot (read only):
+- **FFM:** Export Manifest > query the flight (F7, OK) > Show Messages > the FFM record. The text can be copied.
+- **Excel manifest:** Export Manifest > the flight > Prints > Manifest per ULD > Excel (an `.xls` file). Shipper and
+  consignee are left off. Its layout: page header with flight, registration and point of loading; a header row
+  (AIR WAYBILL, PIECES, WEIGHT, NATURE OF GOODS, OFFICIAL USE); a row per ULD number (or BULK) above its AWB rows;
+  pieces as "200 / 3,500" for a split AWB; SHC codes under OFFICIAL USE; route as "ORG-DST" (e.g. "XHQ-XAA"); a Total row per ULD.
+  Merged cells put values up to two columns left of their header; the reader allows for that.
+- Neither has piece dimensions: they come from Full AWB > DIM (or FWB DIM lines).
 
 ## 2. Ways to connect, easiest first
 
@@ -33,6 +44,21 @@ the Excel export (no file has been downloaded yet) and the content of CHAMP's pa
 3. **CHAMP Cargospot APIs, partner work.** CHAMP publishes REST APIs (bookings, AWB, ULD search and more) on its
    developer portal, developer.champ.aero, under an API partner program. Needs the airline's consent and a CHAMP
    agreement; then AdeyIQ can read bookings, AWBs with dimensions and ULD data directly.
+   The public catalogue (seen 21 Dec 2026, about 35 APIs) has no manifest (FFM) read API, so FFM stays the source
+   for what is on which ULD. The ones AdeyIQ would use, read only:
+
+   | CHAMP API (catalogue name) | What it gives | AdeyIQ use |
+   |---|---|---|
+   | Cargospot Manage Bookings V2 (retrieve) | bookings per flight | cargo to plan before acceptance (Module 1), rates (Module 2) |
+   | Cargospot Publish Bookings (outbound) | booking updates as they happen | keep a plan current without polling |
+   | Cargospot Get Flight Capacity | capacity and allotments per flight | space still sellable (Module 2), offers (Module 3) |
+   | Cargospot Search Unit Load Devices | ULDs available in Cargospot | ULD stock for the build |
+   | Cargospot Operational Flight APIs | flight / transport means details | aircraft type and registration per flight |
+   | Cargospot Track & Trace | status per AWB | ready time at the hub (hub plan) |
+
+   The catalogue also has write APIs (acceptance, Update Dimension Details, Scale Weight, Update ULD Acceptance
+   Details). AdeyIQ does not use them: it never writes to CargoSpot. Joining the developer portal is free; the
+   Partner Program has a small yearly fee (CHAMP's page).
 4. **IATA ONE Record (data model 3.x).** The industry's API standard (pieces, ULDs via UnitComposition). Later, as
    airlines and CHAMP expose it.
 
@@ -89,10 +115,8 @@ Example: `curl -H "Content-Type: text/plain" --data-binary @manifest.ffm https:/
   other sites cannot read the replies (no CORS headers are sent).
 
 ## 5. What the owner needs to do
-1. Download one real **Excel manifest** from CargoSpot (Export Manifest > Prints > Excel) and keep it local: it
-   confirms the column names the `manifest-rows` reader expects. The reader finds columns by name, but the real
-   names are not verified yet.
+1. Done 21 Dec 2026: one real FFM and one Excel manifest were read and checked (kept local, never committed).
 2. Ask the airline's cargo IT whether FFM/FWB copies can be sent to an address or endpoint AdeyIQ reads.
-3. Register on **developer.champ.aero** and ask about the API partner program (the API list and terms are only
-   visible after registration), with the airline's agreement.
+3. Register on **developer.champ.aero** (free; the account is the owner's own: name, email, company, password,
+   CHAMP's terms) and ask about the API partner program, with the airline's agreement.
 4. Decide on accounts and storage before Module 3 or saved plans.
