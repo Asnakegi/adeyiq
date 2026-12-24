@@ -597,19 +597,20 @@ for (const p of ["/", "/build", "/hold-view", "/aircraft-data", "/privacy"]) {
 }
 await send("Emulation.clearDeviceMetricsOverride");
 
-console.log("\nFull 777F charter, 300 pieces: 27 main + 10 lower positions full, the extra pallet loose in the bulk hold, in balance");
+console.log("\nFull 777F charter, 360 pieces: 27 main + 10 lower positions full, the extra pallet loose in the bulk hold, in balance");
 await go("/build");
 await js(`localStorage.clear()`);
 await go("/build");
-// the 300-row booking used in the demo video: every piece its own dimensions (same generator, seed 4, 84 tall rows)
+// the 300-row booking of the demo video plus 60 more low rows (same generator, seed 4, 84 tall rows): with the 777F
+// contour X from the airline's ULD sheet 300 rows fit in 34 pallets, so 360 rows are needed to fill all 37 positions
 const charter = (() => {
   let s = 4;
   const R = () => ((s = (s * 1103515245 + 12345) % 2147483648) / 2147483648), ri = (a, b) => Math.round(a + R() * (b - a));
   const TALL = ["Auto parts racks", "Machinery skids", "Furniture", "Solar panel pallets", "Garment racks", "Generator sets", "Industrial pumps", "Steel frames"];
   const LOW = ["Spare engine parts", "Medical supplies", "Electronics", "E-commerce parcels", "Textile cartons", "Tools", "Printed matter", "Ceramic tiles", "Coffee", "Leather goods", "Tyres", "Cables"];
   const rows = ["AWB,Goods,Pieces,Weight,L,W,H"];
-  for (let i = 0; i < 300; i++) {
-    const tall = i < 84, g = tall ? TALL[i % 8] : LOW[(i - 84) % 12], awb = "071-" + (55300000 + (tall ? i % 8 : 20 + ((i - 84) % 12)) * 11);
+  for (let i = 0; i < 360; i++) {
+    const tall = i < 84, g = tall ? TALL[i % 8] : LOW[(i - 84) % 12], awb = "000-" + (55300000 + (tall ? i % 8 : 20 + ((i - 84) % 12)) * 11);
     const [l, w, h] = tall ? [ri(100, 200), ri(80, 150), ri(170, 230)] : [ri(155, 175), ri(45, 85), ri(45, 75)];
     rows.push([awb, g, 1, tall ? ri(700, 1100) : ri(50, 120), l, w, h].join(","));
   }

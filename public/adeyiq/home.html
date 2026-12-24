@@ -462,7 +462,7 @@ function roi(){const f=+$('rF').value,p=+$('rP').value,g=+$('rG').value,y=+$('rY
 ['rF','rP','rG','rY'].forEach(id=>$(id).addEventListener('input',roi));roi();
 /* hero ULD canvas: pieces stack layer by layer inside the real contour, every piece resting on the one below */
 const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const PRE={b777:{name:'PMC · B777F main deck',contour:'Q7 main-deck contour 300 cm',W:318,D:244,H:300,max:6804,prof:[[0,0],[318,0],[318,200],[250,300],[0,300]]},
+const PRE={b777:{name:'PMC · B777F main deck',contour:'Contour X: 300 cm, 193 cm at the side',W:244,D:318,H:300,max:6804,prof:[[0,0],[244,0],[244,193],[117,300],[0,300]]},
  a330:{name:'AKE · A330 lower deck',contour:'LD3 contour 163 cm',W:201,D:153,H:163,max:1588,prof:[[45,0],[201,0],[201,163],[0,163],[0,64]]},
  pmcl:{name:'PMC · lower deck',contour:'Lower-deck contour 163 cm',W:318,D:244,H:163,max:4626,prof:[[0,0],[318,0],[318,140],[300,163],[18,163],[0,140]]}};
 const COLS=['#8CC152','#6FB1F0','#E58FA6','#B39DF0','#F5A623','#5CC8BE','#F08A5D'];

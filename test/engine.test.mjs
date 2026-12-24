@@ -832,7 +832,7 @@ test("777F, 72 t of 132 cm skids: lower-deck pallets capped at the 10 lower posi
   assert.equal(b.ulds.filter((u) => u.type === "PMCL").length, 10, "as many lower-deck pallets as lower-deck positions");
   assert.equal(b.offload.length, 0, "every ULD has a position");
   assert.equal(Math.round(p.onBoard), 72231, "all 72,231 kg on board");
-  assert.ok(b.ulds.some((u) => u.type === "PMC7" && packItems("PMC7", u.items).top > 200), "main-deck pallets stacked above 2 m");
+  assert.ok(b.ulds.some((u) => u.type === "PMCX" && packItems("PMCX", u.items).top > 200), "main-deck pallets stacked above 2 m");
   assert.ok(p.index >= setting("rIdxF") && p.index <= setting("rIdxA"), `balance index ${p.index.toFixed(1)} inside the limits`);
 });
 
@@ -927,8 +927,8 @@ test("length and width order: 120x100 and 100x120 skids pack the same on every p
     assert.equal(L.issues.length, 0, L.issues.map((i) => i.t).join("; "));
   });
   test("real flight replay: more real pallets than main-deck positions puts the small, low ones on the lower deck; BULK lines fly loose", () => {
-    // invented 777F flight: 27 tall pallets (main deck only), 3 low pallets and 1 loose line in the bulk hold
-    const tall = Array.from({ length: 27 }, (_, i) => ({ awb: "000-9101" + String(i).padStart(4, "0"), pcs: 6, l: 120, w: 100, h: 200, wt: 1800, nat: "Machinery", act: "PMC " + (21000 + i) + " AD" }));
+    // invented 777F flight: 27 tall pallets (main deck only, under the 193 cm side of contour X), 3 low pallets and 1 loose line in the bulk hold
+    const tall = Array.from({ length: 27 }, (_, i) => ({ awb: "000-9101" + String(i).padStart(4, "0"), pcs: 6, l: 120, w: 100, h: 190, wt: 1800, nat: "Machinery", act: "PMC " + (21000 + i) + " AD" }));
     const lowP = Array.from({ length: 3 }, (_, i) => ({ awb: "000-9102" + String(i).padStart(4, "0"), pcs: 40, l: 60, w: 40, h: 40, wt: 600, nat: "Boxes", act: "PMC " + (22000 + i) + " AD" }));
     const loose = { awb: "000-91030001", pcs: 20, l: 60, w: 40, h: 40, wt: 300, nat: "Boxes", act: "BULK 1" };
     const L = learn("B777F", [...tall, ...lowP, loose]);
@@ -953,6 +953,18 @@ test("ULD master data: tare per type, PGA 244 cm with 13,065 kg, main-deck PMC 6
   assert.equal(ULD.PMC6.tare, 130); assert.equal(ULD.PAJ6.tare, 120); assert.equal(ULD.PGA.tare, 543);
   assert.equal(ULD.PGA.H, 244); assert.equal(setting("rPga"), 13065); assert.equal(setting("rPmcM"), 6674); assert.equal(setting("rPaj"), 6684);
 });
+test("777F ULDs from the airline's 777F ULD sheet: contour X across the 244 cm side, 20 ft pallet 300 cm, lower deck 157.5 cm; other aircraft unchanged", () => {
+  const { b } = planRun("B777F", [{ awb: "000-90007001", pcs: 9, l: 120, w: 100, h: 132, wt: 2700, nat: "Skids" }]);
+  assert.ok(b.ulds.every((u) => u.type === "PMCX" || u.type === "PMCL"), b.ulds.map((u) => u.type).join(","));
+  assert.equal(JSON.stringify(ULD.PMCX.prof), "[[0,0],[244,0],[244,193],[117,300],[0,300]]");
+  assert.deepEqual(Array.from([ULD.PMCX.W, ULD.PMCX.Dp, ULD.PMCX.H, ULD.PMCX.tare, ULD.PMCX.vol]), [244, 318, 300, 120, 19]);
+  assert.equal(vm.runInContext("JSON.stringify([ULD.PGA.H,ULD.PGA.tare,ULD.PMCL.H,ULD.PMCL.tare])", pctx), "[300,550,157.5,120]", "777F 20 ft and lower-deck pallets");
+  // the expert's 777F build: 6 skids of 120 × 100 × 132 cm on the floor and 3 on top inside the contour
+  const n = (l, w) => 12 - packItems("PMCX", [{ s: { id: "x", l, w, h: 132, wt: 3000, pcs: 12 }, p: 12 }]).notShown;
+  assert.equal(n(120, 100), 9, "9 skids on a code X pallet"); assert.equal(n(100, 120), 9, "either way round");
+  planRun("B747-8F", [{ awb: "000-90007002", pcs: 2, l: 120, w: 100, h: 100, wt: 500 }]);
+  assert.equal(vm.runInContext("JSON.stringify([ULD.PGA.H,ULD.PGA.tare,ULD.PMCL.H])", pctx), "[244,543,163]", "back to the general figures on another aircraft");
+});
 test("real flight column: ULD, ULD no and Built on are the actual ULD; Through ULD and Exclusive ULD keep their meaning", () => {
   for (const h of ["ULD", "ULD no", "ULD number", "Actual ULD", "Built on", "ULD ID"]) assert.equal(imp.headerField(h).k, "act", h);
   assert.equal(imp.headerField("Through ULD").k, "thr"); assert.equal(imp.headerField("Exclusive ULD (yes/no)").k, "excl");
@@ -961,8 +973,8 @@ test("real flight column: ULD, ULD no and Built on are the actual ULD; Through U
 });
 
 test("777F bulk hold: a pallet with no free position is loaded loose in the bulk hold (17 m³, 4,082 kg, 84 × 112 cm door)", () => {
-  // invented flower charter: 7,700 boxes of 98 × 33 × 21 cm, more pallets than the 27 main-deck and 10 lower-deck positions
-  const cargo = Array.from({ length: 31 }, (_, i) => ({ awb: "000-9100" + String(i).padStart(4, "0"), nat: "Cut flowers", pcs: i < 30 ? 250 : 200, wt: (i < 30 ? 250 : 200) * 12.2, l: 98, w: 33, h: 21 }));
+  // invented flower charter: 8,200 boxes of 98 × 33 × 21 cm, more pallets than the 27 main-deck and 10 lower-deck positions
+  const cargo = Array.from({ length: 33 }, (_, i) => ({ awb: "000-9100" + String(i).padStart(4, "0"), nat: "Cut flowers", pcs: i < 32 ? 250 : 200, wt: (i < 30 ? 250 : 200) * 12.2, l: 98, w: 33, h: 21 }));
   const { b, p } = planRun("B777F", cargo);
   const bulkKg = b.bulk.reduce((s, h) => s + h.usedKg, 0), bulkM3 = b.bulk.reduce((s, h) => s + h.used, 0);
   assert.ok(bulkKg > 0 && bulkKg <= 4082, "loose cargo in the bulk hold, within 4,082 kg: " + bulkKg);

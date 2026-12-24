@@ -551,7 +551,11 @@ const ULD={
   PGA:{name:'PGA 20 ft pallet · main deck',tare:543,contour:'20 ft pallet, 244 cm (96 in) contour',h:244,vol:33.3,maxKey:'rPga',len:606,main:true,W:244,Dp:606,H:244,prof:[[0,0],[244,0],[244,180],[200,244],[0,244]]},
   PAJ5:{name:'PAJ 88 in pallet · main deck',tare:120,contour:'88 in pallet, 218 cm contour',h:218,vol:14,maxKey:'rPaj',len:318,main:true,W:318,Dp:224,H:218,prof:[[0,0],[318,0],[318,150],[250,218],[0,218]]},
   PAJ6:{name:'PAJ 88 in pallet · main deck',tare:120,contour:'88 in pallet, 244 cm contour',h:244,vol:15.7,maxKey:'rPaj',len:318,main:true,W:318,Dp:224,H:244,prof:[[0,0],[318,0],[318,160],[250,244],[0,244]]},
-  PAJ7:{name:'PAJ 88 in pallet · main deck',tare:120,contour:'88 in pallet, 300 cm contour',h:300,vol:19.3,maxKey:'rPaj',len:318,main:true,W:318,Dp:224,H:300,prof:[[0,0],[318,0],[318,200],[250,300],[0,300]]}
+  PAJ7:{name:'PAJ 88 in pallet · main deck',tare:120,contour:'88 in pallet, 300 cm contour',h:300,vol:19.3,maxKey:'rPaj',len:318,main:true,W:318,Dp:224,H:300,prof:[[0,0],[318,0],[318,200],[250,300],[0,300]]},
+  /* 777F main-deck pallet, contour code X (positions B to M), from the airline's 777F ULD sheet (Dec 2026): 300 cm high,
+     193 cm at the contour side, 117 cm flat top. The slope is across the 244 cm side (the pallet's 318 cm side runs along
+     the aircraft, two abreast). Volume 19 m³ and tare 120 kg as on the sheet. */
+  PMCX:{name:'PMC pallet · 777F main deck',tare:120,contour:'777F main-deck contour X: 300 cm, 193 cm at the side',h:300,vol:19,maxKey:'rPmcM',len:318,main:true,W:244,Dp:318,H:300,prof:[[0,0],[244,0],[244,193],[117,300],[0,300]]}
 };
 /* pay: maximum cargo payload in kg (placeholder: rounded public figures for freighters, a typical belly-cargo figure for
    passenger aircraft). The user can type their airline's figure for the flight; it is kept in this browser only. */
@@ -560,7 +564,10 @@ const AC=[
  {id:'A350-900',pay:20000,g:'belly',name:'Airbus A350-900',low:{fwd:{rows:10},aft:{rows:8}}},{id:'A350-1000',pay:25000,g:'belly',name:'Airbus A350-1000',low:{fwd:{rows:12},aft:{rows:10}}},{id:'B777-300ER',pay:25000,g:'belly',name:'Boeing 777-300ER',low:{fwd:{rows:12},aft:{rows:10}}},{id:'A330-300',pay:18000,g:'belly',name:'Airbus A330-300',low:{fwd:{rows:9},aft:{rows:7}}},
  {id:'B737-800',pay:3500,g:'narrow',name:'Boeing 737-800',bulkHolds:{fwd:{m3:19.6,kg:3500},aft:{m3:24.4,kg:4500}},door:'122 × 89',doorWH:[122,84]},{id:'B737-8',pay:3500,g:'narrow',name:'Boeing 737-8 (MAX)',bulkHolds:{fwd:{m3:19.6,kg:3500},aft:{m3:24.4,kg:4500}},door:'122 × 89',doorWH:[122,84]},
  {id:'A320neo',pay:3500,g:'narrow',name:'Airbus A320neo',akh:{fwd:{rows:3},aft:{rows:4}},bulkHolds:{bulk:{m3:5.9,kg:1500}},door:'182 × 124',doorWH:[182,124],bulkDoor:'95 × 77',bulkDoorWH:[95,77]},{id:'A321neo',pay:5000,g:'narrow',name:'Airbus A321neo',akh:{fwd:{rows:5},aft:{rows:5}},bulkHolds:{bulk:{m3:5.9,kg:1500}},door:'182 × 124',doorWH:[182,124],bulkDoor:'95 × 77',bulkDoorWH:[95,77]},
- {id:'B777F',pay:102000,g:'freighter',name:'Boeing 777 Freighter',bulkHolds:{bulk:{m3:17,kg:4082}},bulkDoor:'84 × 112',bulkDoorWH:[84,112],low:{fwd:{rows:9,pal:6},aft:{rows:7,pal:4}},main:{rows:14,lastSingle:true}},{id:'B747-8F',pay:134000,g:'freighter',name:'Boeing 747-8F',low:{fwd:{rows:10},aft:{rows:8}},main:{rows:16}},
+ {id:'B777F',pay:102000,g:'freighter',name:'Boeing 777 Freighter',bulkHolds:{bulk:{m3:17,kg:4082}},bulkDoor:'84 × 112',bulkDoorWH:[84,112],low:{fwd:{rows:9,pal:6},aft:{rows:7,pal:4}},main:{rows:14,lastSingle:true},mainTypes:['PMCX'],
+   /* from the airline's 777F ULD sheet (Dec 2026): 20 ft pallet 300 cm high with a 244 cm side, lower-deck pallet 157.5 cm */
+   uld:{PGA:{tare:550,contour:'777F 20 ft pallet: 300 cm, 244 cm at the side',h:300,H:300,vol:38,prof:[[0,0],[244,0],[244,244],[183,300],[0,300]]},
+        PMCL:{tare:120,contour:'777F lower-deck contour 157.5 cm (62 in)',h:157,H:157.5,vol:10.9,prof:[[0,0],[318,0],[318,135],[300,157.5],[18,157.5],[0,135]]}}},{id:'B747-8F',pay:134000,g:'freighter',name:'Boeing 747-8F',low:{fwd:{rows:10},aft:{rows:8}},main:{rows:16}},
  {id:'B767-300F',pay:52000,g:'freighter',name:'Boeing 767-300F',low:{fwd:{rows:7},aft:{rows:6}},main:{rows:12},mainTypes:['PMC6']},
  {id:'B737-800BCF',pay:23000,g:'freighter',name:'Boeing 737-800BCF (converted)',main:{rows:11,pitch:224,single:true},mainTypes:['PAGN'],noPGA:true}
 ];
@@ -976,8 +983,11 @@ function hubSave(){try{localStorage.setItem(HUBK,JSON.stringify(HUB))}catch(e){}
 function uMax(t){return Math.max(0,R(ULD[t].maxKey)-(ULD[t].tare||0))}
 /* the cargo being built: all of it, or the cargo of the outbound flight picked in the hub plan */
 const cargoOf=()=>typeof HUB!=='undefined'&&HUB.on&&HUB.sel?ships.filter(s=>(HUBA[s.id]||{}).f===HUB.sel):ships;
+/* ULD figures that differ by aircraft (ac.uld, e.g. the 777F): set before each build, other aircraft keep the ULD table */
+const ULD0=JSON.parse(JSON.stringify(ULD));
+function acUld(ac){for(const t of Object.keys(ULD0))Object.assign(ULD[t],JSON.parse(JSON.stringify(ULD0[t])),(ac&&ac.uld&&ac.uld[t])||{})}
 function buildUlds(capLow){const ships=cargoOf();LDO=new Set();
-  const ac=acNow(),g=ac.g,eff=R('rEff')/100,ulds=[],offload=[],bulkLoads=[],apart=[];let n=0;
+  const ac=acNow();acUld(ac);const g=ac.g,eff=R('rEff')/100,ulds=[],offload=[],bulkLoads=[],apart=[];let n=0;
   const newUld=t=>{const T=ULD[t];const u={id:`${t.startsWith('PMC')?'PMC':t}${String(++n).padStart(3,'0')}`,type:t,items:[],kg:0,m3:0,max:uMax(t),cap:T.vol*eff,h:T.h,flags:new Set()};ulds.push(u);return u};
   const pax=g!=='freighter';
   const add=(u,s,p)=>{const it=u.items.find(i=>i.s===s);if(it)it.p+=p;else u.items.push({s,p});u.kg+=s.wt/s.pcs*p;u.m3+=s.l*s.w*s.h/1e6*p;if(s.dg)u.flags.add('DG');s.shc.forEach(c=>u.flags.add(c))};
@@ -1720,7 +1730,7 @@ function uldTip(u){return `<div style="margin-top:6px"><span class="mono">${u.po
 const A1=.92,B1=.22,A2=.5,B2=.4,DV=[1,-A2/A1,B2+(A2/A1)*B1];
 function inProf(u){switch(u.type){
   case'AKE':return{p:ULD.AKE.prof,W:201,Dp:153,H:163};case'AKH':return{p:ULD.AKH.prof,W:156,Dp:153,H:114};case'PMCL':return u.blk&&u.blk.c==='main'?{p:[[0,0],[244,0],[244,140],[226,163],[18,163],[0,140]],W:244,Dp:318,H:163}:{p:ULD.PMCL.prof,W:318,Dp:244,H:163};
-  case'PAGN':return{p:ULD.PAGN.prof,W:318,Dp:224,H:208};case'PGA':return{p:[[0,0],[244,0],[244,180],[200,244],[0,244]],W:244,Dp:606,H:244};case'PAJ5':return{p:[[0,0],[224,0],[224,150],[160,218],[0,218]],W:224,Dp:318,H:218};case'PAJ6':return{p:[[0,0],[224,0],[224,160],[160,244],[0,244]],W:224,Dp:318,H:244};case'PAJ7':return{p:[[0,0],[224,0],[224,200],[160,300],[0,300]],W:224,Dp:318,H:300};case'PMC7':return{p:[[0,0],[244,0],[244,200],[180,300],[0,300]],W:244,Dp:318,H:300};
+  case'PAGN':return{p:ULD.PAGN.prof,W:318,Dp:224,H:208};case'PGA':return{p:ULD.PGA.prof,W:244,Dp:606,H:ULD.PGA.H};case'PMCX':return{p:ULD.PMCX.prof,W:244,Dp:318,H:300};case'PAJ5':return{p:[[0,0],[224,0],[224,150],[160,218],[0,218]],W:224,Dp:318,H:218};case'PAJ6':return{p:[[0,0],[224,0],[224,160],[160,244],[0,244]],W:224,Dp:318,H:244};case'PAJ7':return{p:[[0,0],[224,0],[224,200],[160,300],[0,300]],W:224,Dp:318,H:300};case'PMC7':return{p:[[0,0],[244,0],[244,200],[180,300],[0,300]],W:244,Dp:318,H:300};
   default:return{p:[[0,0],[244,0],[244,160],[174,244],[0,244]],W:244,Dp:318,H:244}}}
 function holdGeo(){
   const sl=curSlot();if(!sl||sl.bulk||!geo)return null;
