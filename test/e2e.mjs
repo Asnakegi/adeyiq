@@ -524,6 +524,20 @@ check(await until(`JSON.parse(localStorage.getItem('adeyiq-ships')).find(s=>s.id
 await js(`document.querySelector('[data-del="${idE}"]').click()`);
 check(await until(`!JSON.parse(localStorage.getItem('adeyiq-ships')).some(s=>s.id==='${idE}')`), "removing a shipment deletes it");
 
+// numbers from another table under DG class / UN number: warned, class kept, one click clears only those lines
+const badUn = "AWB,Goods,Pieces,Weight,L,W,H,DG class,UN number\n000-90006001,Boxes,20,200,60,40,40,9,22.22222222\n000-90006002,Batteries,2,40,50,40,30,9,UN3480\n";
+await js(`(()=>{const dt=new DataTransfer();dt.items.add(new File([${JSON.stringify(badUn)}],'un.csv',{type:'text/csv'}));const f=document.getElementById('file');f.files=dt.files;f.dispatchEvent(new Event('change'));return true})()`);
+check(await until("!!document.getElementById('dgNot')&&document.getElementById('upSumB').textContent.includes('22.22222222')"), "an impossible UN number is reported after the import");
+const dgOf = (awb) => js(`(s=>s.dg+'|'+s.un)(JSON.parse(localStorage.getItem('adeyiq-ships')).find(s=>s.awb==='${awb}'))`);
+check(await dgOf("000-90006001") === "9|", "the DG class stays until the user removes it");
+await js("document.getElementById('dgNot').click()");
+check(await until("!document.getElementById('dgNot')") && await dgOf("000-90006001") === "|" && await dgOf("000-90006002") === "9|UN3480", "one click clears the wrong class and keeps real dangerous goods");
+for (const awb of ["000-90006001", "000-90006002"]) {
+  const id = await js(`JSON.parse(localStorage.getItem('adeyiq-ships')).find(s=>s.awb==='${awb}').id`);
+  await js(`document.querySelector('[data-del="${id}"]').click()`);
+  await until(`!JSON.parse(localStorage.getItem('adeyiq-ships')).some(s=>s.id==='${id}')`);
+}
+
 const evil = `AWB,Goods,Pieces,Weight,L,W,H\n071-11111111,"<img src=x onerror=window.__xss=1>",2,40,50,40,30\n071-22222222,<script>window.__xss=2</script>,1,20,40,30,30\n"<svg onload=window.__xss=3>",Text,1,10,30,30,30\n`;
 await js(`(()=>{const dt=new DataTransfer();dt.items.add(new File([${JSON.stringify(evil)}],'evil.csv',{type:'text/csv'}));const f=document.getElementById('file');f.files=dt.files;f.dispatchEvent(new Event('change'));return true})()`);
 await sleep(2500);

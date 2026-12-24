@@ -103,6 +103,7 @@ input:focus-visible,select:focus-visible,button:focus-visible,a:focus-visible,#i
 .cat{display:inline-grid;place-items:center;min-width:20px;height:18px;border-radius:5px;font-weight:600;font-size:11px;font-family:var(--mono);padding:0 4px}
 .cat.A{background:#E3F4D4;color:#2C5A0F}.cat.B{background:#DCEBFC;color:#0B3D73}.cat.C{background:#EDE6FF;color:#3A2B85}.cat.X{background:var(--bad-bg);color:var(--bad)}
 .chip{font-family:var(--mono);font-size:10.5px;padding:1px 5px;border-radius:4px;background:var(--panel2);color:var(--muted);margin-right:3px}
+.dgask{border:1.5px solid var(--bad);background:var(--bad-bg);border-radius:8px;padding:10px 12px;margin:8px 0}.dgask p{margin:0 0 8px}
 .chip.dg{background:var(--bad-bg);color:var(--bad)}
 .mainhd{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .summary{display:flex;gap:16px;align-items:baseline}
@@ -788,7 +789,7 @@ function guessCols(rows,start,m,used,blank){const smp=rows.slice(start,start+300
 const FNAME={awb:'AWB',pcs:'Pieces',wt:'Weight',wpp:'Weight per piece',dims:'Dimensions',l:'Length',w:'Width',h:'Height',nat:'Goods',shc:'SHC',dg:'DG class',un:'UN number',sub:'Sub risk',excl:'Exclusive',ohg:'Overhang',cl:'Centre load',deck:'Deck',ref:'Reference',rate:'Rate per kg',prio:'Priority',org:'Origin',dst:'Destination',inb:'Inbound flight',rdy:'Ready at hub',st:'Status',thr:'Through ULD',act:'Actual ULD'};
 const FERR={'enter the weight in kg':'no weight','enter length, width and height':'no dimensions'};
 function rowsToShips(rows){rows=(Array.isArray(rows)?rows:[]).map(r=>Array.isArray(r)?r.map(c=>c==null?'':String(c)):[]);
-  const list=[],errs=[],notes=[],info={hdr:-1,cols:[],ignored:[],guessed:[],skip:{},title:0,split:0,rule:IMP_RULE};
+  const list=[],errs=[],notes=[],info={hdr:-1,cols:[],ignored:[],guessed:[],skip:{},title:0,split:0,rule:IMP_RULE,badUn:[],badUnDg:[]};
   const blankRow=r=>r.every(c=>c.trim()==='');if(rows.every(blankRow))return{list,errs:['the file is empty'],notes,info};
   const skip=w=>{info.skip[w]=(info.skip[w]||0)+1};
   /* header row (sometimes two rows: "Dimensions (cm)" above "L | W | H") */
@@ -848,6 +849,7 @@ function rowsToShips(rows){rows=(Array.isArray(rows)?rows:[]).map(r=>Array.isArr
       if(j===0&&!s.dg&&dgRaw&&!/^(no|n|none|nil|non[\s-]?dg|gen|general|-|0|na|n\/a)$/i.test(dgRaw))notes.push(`line ${g.at}: DG "${dgRaw}" has no class, loaded as non-DG, check it`);
       const e=validate(s,true);if(e){errs.push(`line ${d.at}: ${FERR[e]||e}`);skip(FERR[e]||'out of limits');return}
       if(j===0&&s.dg&&s.dg!=='9'&&!/^UN\d{4}$/.test(s.un))notes.push(`line ${g.at}: DG class ${s.dg} has no UN number`);
+      const unRaw=String(g.un||'').trim();if(unRaw&&!s.un&&!/^(no|n|none|nil|-|0|na|n\/a)$/i.test(unRaw)){if(j===0)info.badUn.push({at:g.at,v:unRaw.slice(0,20)});if(s.dg)info.badUnDg.push(s.id)}
       if(!s.awb)s.awb=nextNoAwb(list);list.push(s)})}
   return{list,errs,notes,info}}
 /* shipments without an AWB get a running label, "No AWB 1", "No AWB 2" … */
@@ -858,9 +860,11 @@ function parseCSV(t){t=String(t).replace(/^\uFEFF/,'');const head=t.split('\n').
   for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){cur+='"';i++}else q=false}else cur+=c}else if(c==='"')q=true;else if(c===sep){row.push(cur);cur=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(cur);out.push(row);row=[];cur=''}else cur+=c}
   if(cur!==''||row.length){row.push(cur);out.push(row)}return out}
 function mk(o){let dg=String(o.dg||'').trim().replace(/^class\s*/i,'').toUpperCase();if(/^1\.[1-6][A-L]?$/.test(dg))dg=dg==='1.4S'?'1.4S':'1';const known=DG.map(d=>d[0]);dg=known.includes(dg)?dg:'';
-  const cap=(v,n)=>String(v==null?'':v).slice(0,n),code=v=>String(v==null?'':v).toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,5);
+  const cap=(v,n)=>String(v==null?'':v).slice(0,n),code=v=>String(v==null?'':v).toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,5),
+    /* a UN number has four digits. Anything else in that column (22.22222222, 15, N/A) is not kept as one; the DG class stays */
+    unOf=v=>{v=cap(v,40).trim().toUpperCase().replace(/^(\d{4})\.0+$/,'$1');const m=v.match(/^(?:UN)?[\s-]*(\d{4})$/);return m?'UN'+m[1]:/[.,]\d/.test(v)||!/(^|\D)\d{4}(?!\d)/.test(v)?'':v.slice(0,12)};
   const sub=dg?[...new Set((Array.isArray(o.sub)?o.sub:String(o.sub||'').split(/[,;/\s]+/)).map(v=>{v=String(v).trim().replace(/^class/i,'').toUpperCase();return/^1\.[1-6][A-L]?$/.test(v)&&v!=='1.4S'?'1':v}).filter(v=>v&&v!==dg&&known.includes(v)))].slice(0,4):[];
-  return{id:o.id||uid(),awb:cap(o.awb,40),pcs:Math.max(1,Math.round(o.pcs||1)),l:+o.l||0,w:+o.w||0,h:+o.h||0,wt:+o.wt||0,nat:cap(o.nat,200),shc:(Array.isArray(o.shc)?o.shc:String(o.shc||'').split(/[,\s;/]+/)).map(x=>cap(x,8).trim().toUpperCase()).filter(Boolean).slice(0,12),dg,sub,un:cap(o.un,12).toUpperCase().replace(/^(\d{4})$/,'UN$1'),excl:!!o.excl,ohg:Math.max(0,Math.min(100,+o.ohg||0)),pin:/^(PMC|PAJ|AKE):\d+$/.test(o.pin||'')?o.pin:'',eng:!!o.eng,cl:!!o.cl,deck:(v=>/^(main|md|upper|m)$|^main/.test(v)?'main':/^(lower|low|ld|belly|l)$|^lower/.test(v)?'lower':'')(String(o.deck||'').trim().toLowerCase()),rate:Math.round(Math.max(0,Math.min(100000,Number(String(o.rate==null?'':o.rate).replace(',','.'))||0))*100)/100,prio:(p=>/^(mail|mal|post)/.test(p)?'mail':/^(contract|allot|alt|bsa|guarant|block)/.test(p)?'contract':/^(standby|stand-by|stand by|sby|stb)/.test(p)?'standby':'')(String(o.prio||'').trim().toLowerCase()),org:code(o.org),dst:code(o.dst),inb:cap(o.inb,12).trim().toUpperCase(),rdy:/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(o.rdy||'')?o.rdy:'',st:(v=>/^(book|bkd|expect|pend|plan|en ?route|in ?flight)/.test(v)?'booked':/^(arr|rcv|recei|rcs|rcf|on ?hand|at ?hub|ok)/.test(v)?'arrived':'')(String(o.st||'').trim().toLowerCase()),thr:!!o.thr,act:cap(o.act,20).toUpperCase().replace(/[^A-Z0-9-]/g,''),at:o.at||new Date().toISOString()}}
+  return{id:o.id||uid(),awb:cap(o.awb,40),pcs:Math.max(1,Math.round(o.pcs||1)),l:+o.l||0,w:+o.w||0,h:+o.h||0,wt:+o.wt||0,nat:cap(o.nat,200),shc:(Array.isArray(o.shc)?o.shc:String(o.shc||'').split(/[,\s;/]+/)).map(x=>cap(x,8).trim().toUpperCase()).filter(Boolean).slice(0,12),dg,sub,un:unOf(o.un),excl:!!o.excl,ohg:Math.max(0,Math.min(100,+o.ohg||0)),pin:/^(PMC|PAJ|AKE):\d+$/.test(o.pin||'')?o.pin:'',eng:!!o.eng,cl:!!o.cl,deck:(v=>/^(main|md|upper|m)$|^main/.test(v)?'main':/^(lower|low|ld|belly|l)$|^lower/.test(v)?'lower':'')(String(o.deck||'').trim().toLowerCase()),rate:Math.round(Math.max(0,Math.min(100000,Number(String(o.rate==null?'':o.rate).replace(',','.'))||0))*100)/100,prio:(p=>/^(mail|mal|post)/.test(p)?'mail':/^(contract|allot|alt|bsa|guarant|block)/.test(p)?'contract':/^(standby|stand-by|stand by|sby|stb)/.test(p)?'standby':'')(String(o.prio||'').trim().toLowerCase()),org:code(o.org),dst:code(o.dst),inb:cap(o.inb,12).trim().toUpperCase(),rdy:/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(o.rdy||'')?o.rdy:'',st:(v=>/^(book|bkd|expect|pend|plan|en ?route|in ?flight)/.test(v)?'booked':/^(arr|rcv|recei|rcs|rcf|on ?hand|at ?hub|ok)/.test(v)?'arrived':'')(String(o.st||'').trim().toLowerCase()),thr:!!o.thr,act:cap(o.act,20).toUpperCase().replace(/[^A-Z0-9-]/g,''),at:o.at||new Date().toISOString()}}
 /* Module 2 rate sheet: one line per rate with a Rate per kg column and any of AWB, SHC, Goods and Priority. A line matches a
    shipment when every filled match column fits (AWB exact, all SHC codes present, the goods words inside the goods text);
    the most specific line wins (AWB, then SHC, then goods); a line with no match columns is the default rate. */
@@ -2085,6 +2089,8 @@ function showImport(name,n,errs,notes,info){const li=a=>a.length?`<ul>${a.map(x=
   const col=c=>`${esc(c.name)} ← ${c.label?`“${esc(c.label)}”`:'no header'} (column ${esc(c.col)})${c.guessed?' <b>guessed</b>':''}`;
   const sk=Object.entries(info.skip||{}).map(([w,k])=>`${k} × ${esc(w)}`);
   const h=[`<p><b>${n}</b> shipment line${n===1?'':'s'} added. ${info.hdr>=0?`Header found on row ${info.hdr+1}.`:'No header row found: columns were guessed from what is in them.'}${info.title?` ${info.title} title row${info.title>1?'s':''} above the data ignored.`:''}</p>`];
+  const bu=info.badUn||[],bd=info.badUnDg||[];
+  if(bu.length)h.push(`<div class="dgask" role="alert"><p><b>Check dangerous goods.</b> ${bu.length} line${bu.length===1?' has':'s have'} a UN number that is not four digits (${bu.slice(0,3).map(x=>`line ${x.at}: “${esc(x.v)}”`).join(', ')}${bu.length>3?', …':''}). ${bu.length===1?'It was':'They were'} not used.${bd.length?` ${bd.length} shipment${bd.length===1?' is':'s are'} still marked as dangerous goods. If they are, correct the UN numbers. If not, the DG class column probably holds something else.`:''}</p>${bd.length?'<button class="btn sm" type="button" id="dgNot">Not dangerous goods: remove the class</button>':''}</div>`);
   if(info.cols&&info.cols.length)h.push(`<p class="note">Columns used:</p>${li(info.cols.map(col))}`);
   if(info.guessed&&info.guessed.length)h.push(`<p class="note">Guessed columns are a best guess from the content: check them in the cargo list.</p>`);
   if(info.ignored&&info.ignored.length)h.push(`<p class="note">Not used:</p>${li(info.ignored.map(x=>`“${esc(x.label)}” (column ${esc(x.col)}): ${esc(x.why)}`))}`);
@@ -2092,7 +2098,13 @@ function showImport(name,n,errs,notes,info){const li=a=>a.length?`<ul>${a.map(x=
   else if(sk.length)h.push(`<p class="note">Left out: ${sk.join(', ')}</p>`);
   if(notes.length)h.push(`<p class="note">Check:</p>${li(notes.slice(0,6).map(esc).concat(more(notes,6)))}`);
   h.push(`<p class="note">${esc(info.rule||IMP_RULE)} Chargeable or volume weight is never used as gross weight.</p>`);
-  $('upSumT').textContent='Import: '+String(name).slice(0,80);$('upSumB').innerHTML=h.join('');$('upSum').hidden=false}
+  $('upSumT').textContent='Import: '+String(name).slice(0,80);$('upSumB').innerHTML=h.join('');$('upSum').hidden=false;const nb=$('dgNot');if(nb)nb.onclick=()=>dgClear(bd)}
+/* the user says the class column was not dangerous goods: only the lines of this import with an impossible UN number change,
+   and a line given a real UN number since then keeps its class */
+async function dgClear(ids){const set=new Set(ids),L=ships.filter(s=>set.has(s.id)&&s.dg&&!s.un);
+  for(const s of L){s.dg='';s.sub=[]}
+  if(db&&storeOk&&canWrite!==false){try{for(const s of L){const{id,...b}=s;await db.doc('shipments/'+id).set(b)}}catch(e){}}
+  saveLocal();refresh();const b=$('dgNot');if(b)b.outerHTML=`<p class="note">DG class removed from ${L.length} shipment${L.length===1?'':'s'}.</p>`;toast(`DG class removed from ${L.length} shipment${L.length===1?'':'s'}`)}
 $('upSumX').onclick=()=>{$('upSum').hidden=true};
 $('file').onchange=()=>{const f=$('file').files[0];$('file').value='';if(!f)return;const r=new FileReader();
   if(f.size>LIM.fileMB*1024*1024){toast(`The file is larger than ${LIM.fileMB} MB. Split it and upload again`);return}

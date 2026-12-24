@@ -248,6 +248,20 @@ test("weights and pieces with units and number formats", () => {
   assert.deepEqual(["3 pcs", "3 PKG", "3/3", "3"].map(imp.parsePcs), [3, 3, 3, 3]);
 });
 
+test("a UN number must have four digits: anything else is dropped and reported, the DG class stays", () => {
+  const H = ["AWB", "Goods", "Pieces", "Weight kg (total) *", "Length cm *", "Width cm *", "Height cm *", "DG class", "UN number"];
+  const run = (...v) => imp.rowsToShips([H, ...v.map(([dg, un], i) => ["000-9000500" + i, "Boxes", "20", "200", "60", "40", "40", dg, un])]);
+  // two number columns of another table pasted under DG class and UN number
+  const r = run(["9", "22.22222222"], ["9", "1.666666667"], ["", "15"]);
+  assert.deepEqual(plain(r.list.map((s) => [s.dg, s.un])), [["9", ""], ["9", ""], ["", ""]], "class kept until the user says otherwise");
+  assert.deepEqual(plain(r.info.badUn), [{ at: 2, v: "22.22222222" }, { at: 3, v: "1.666666667" }, { at: 4, v: "15" }]);
+  assert.deepEqual(plain(r.info.badUnDg), plain(r.list.slice(0, 2).map((s) => s.id)), "only lines marked DG are offered for clearing");
+  const ok = run(["9", "UN3480"], ["3", "1263"], ["9", "un 3480"], ["3", "UN-1263"], ["3", "1263.0"], ["9", "ID8000"], ["9", ""], ["9", "N/A"]);
+  assert.deepEqual(plain(ok.list.map((s) => s.un)), ["UN3480", "UN1263", "UN3480", "UN1263", "UN1263", "ID8000", "", ""]);
+  assert.equal(ok.info.badUn.length, 0, "good or empty UN numbers give no warning");
+  assert.equal(run(["3", "12633"]).list[0].un, "", "five digits is not a UN number");
+});
+
 test("the old simple layout still imports the same way", () => {
   const r = imp.rowsToShips([["AWB", "Goods", "Pieces", "Weight", "L", "W", "H", "DG", "UN"], ["071-12345675", "Paint", "2", "100", "50", "40", "30", "3", "1263"], [], ["", "No AWB box", "1", "10", "30", "30", "30", "", ""]]);
   assert.deepEqual(plain(brief(r)), [["071-12345675", 2, 100, "50x40x30"], ["No AWB 1", 1, 10, "30x30x30"]]);
