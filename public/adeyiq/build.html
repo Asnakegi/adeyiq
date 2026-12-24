@@ -1293,7 +1293,10 @@ function packOnce(type,itemsIn,ohgFlag,turned){
   const total=pcs.length;
   /* big builds (over 160 pieces): fast layer-by-layer packing so every piece is drawn */
   if(total>160){const r=layerPack(T,pcs.slice(0,2000));if(u.ohg||u.type==='PGA')overhangRest(T,r.placed,r.left);return{boxes:r.placed,notShown:r.left.length,notDrawn:Math.max(0,total-2000),top:r.placed.reduce((m,b)=>Math.max(m,b.z1),0)}}
-  pcs.sort((a,b)=>b.l*b.w-a.l*a.w||b.h-a.h||b.kg-a.kg);
+  /* heavy pieces first: they take the floor and the lowest spots, light ones go on top. Pieces are grouped in weight
+     bands (each band 1.5 times the weight of the one below); inside a band the biggest footprint goes first, so a piece
+     never rests on one that weighs less than two thirds of it */
+  pcs.sort((a,b)=>wBand(b.kg)-wBand(a.kg)||b.l*b.w-a.l*a.w||b.h-a.h||b.kg-a.kg);
   const placed=[],left=[],E=.5,SUP=.85;
   const eps=[{x:bounds(T.prof,0)[0],y:0}],epKey=new Set(['0|0']);
   const addEp=(x,y)=>{if(y>=T.Dp-E)return;const k=Math.round(x)+'|'+Math.round(y);if(!epKey.has(k)){epKey.add(k);eps.push({x,y})}};
@@ -1319,7 +1322,10 @@ function packOnce(type,itemsIn,ohgFlag,turned){
 function overhangRest(T,placed,left){let zz=placed.reduce((m,b)=>Math.max(m,b.z1),0);left.splice(0).forEach(p=>{const[a,d]=p.l>=p.w?[p.w,p.l]:[p.l,p.w];placed.push({p,x0:0,y0:-Math.max(0,(d-T.Dp)/2),z0:zz,x1:a,y1:-Math.max(0,(d-T.Dp)/2)+d,z1:zz+p.h,v:.05});zz+=p.h})}
 /* layer packing: pieces of one height fill rows across the floor inside the contour; the next layer only uses the area
    fully covered by the layer below, so every piece rests on cargo or on the pallet. Fast enough for hundreds of pieces. */
-function layerPack(T,pcs){const placed=[],left=[];let rest=pcs.slice().sort((a,b)=>b.h-a.h||b.l*b.w-a.l*a.w);
+/* weight band of a piece (kg): heavy pieces are packed first, so they sit low */
+const wBand=kg=>Math.floor(Math.log(Math.max(kg,0.1))/Math.log(1.5));
+/* heaviest layer first: the floor layer is the height of the heaviest pieces, lighter layers go on top */
+function layerPack(T,pcs){const placed=[],left=[];let rest=pcs.slice().sort((a,b)=>wBand(b.kg)-wBand(a.kg)||b.h-a.h||b.l*b.w-a.l*a.w);
   let z=0,cLo=-1e9,cHi=1e9,yMax=T.Dp,guard=0;
   while(rest.length&&guard++<400){
     const lh=rest[0].h,layer=rest.filter(p=>Math.abs(p.h-lh)<0.5),others=rest.filter(p=>Math.abs(p.h-lh)>=0.5);

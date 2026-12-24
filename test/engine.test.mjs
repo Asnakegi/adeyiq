@@ -965,6 +965,17 @@ test("777F ULDs from the airline's 777F ULD sheet: contour X across the 244 cm s
   planRun("B747-8F", [{ awb: "000-90007002", pcs: 2, l: 120, w: 100, h: 100, wt: 500 }]);
   assert.equal(vm.runInContext("JSON.stringify([ULD.PGA.H,ULD.PGA.tare,ULD.PMCL.H])", pctx), "[244,543,163]", "back to the general figures on another aircraft");
 });
+test("heavy pieces load low: a heavy piece never sits on a much lighter one, on the small and the big packer", () => {
+  const heavyOnLight = (boxes) => boxes.filter((top) => top.z0 > 0.5 && boxes.some((b) => b !== top && Math.abs(b.z1 - top.z0) < 0.5 && Math.min(b.x1, top.x1) - Math.max(b.x0, top.x0) > 0.5 && Math.min(b.y1, top.y1) - Math.max(b.y0, top.y0) > 0.5 && b.p.kg < top.p.kg * 2 / 3)).length;
+  // the owner's 777F pallet: 8 pieces of 100 × 120 × 144 cm at 225 kg and 7 skids of 102 × 122 × 37 cm at 98 kg
+  const r = packItems("PMCX", [{ s: { id: "h", l: 100, w: 120, h: 144, wt: 1797, pcs: 8 }, p: 8 }, { s: { id: "l", l: 102, w: 122, h: 37, wt: 689, pcs: 7 }, p: 7 }]);
+  assert.equal(r.notShown, 0, "all 15 pieces fit");
+  assert.ok(r.boxes.filter((b) => b.p.s.id === "h").every((b) => b.z0 < 0.5 || r.boxes.some((x) => x.p.s.id === "h" && Math.abs(x.z1 - b.z0) < 0.5)), "the 225 kg pieces stand on the pallet or on each other");
+  assert.equal(heavyOnLight(r.boxes), 0, "no heavy piece on a light skid");
+  // over 160 pieces (layer packer): heavy cartons below light ones
+  const big = packItems("PMCX", [{ s: { id: "lt", l: 60, w: 40, h: 30, wt: 900, pcs: 100 }, p: 100 }, { s: { id: "hv", l: 60, w: 40, h: 30, wt: 3000, pcs: 100 }, p: 100 }]);
+  assert.equal(heavyOnLight(big.boxes), 0, "layer packer: no 30 kg carton on a 9 kg one");
+});
 test("real flight column: ULD, ULD no and Built on are the actual ULD; Through ULD and Exclusive ULD keep their meaning", () => {
   for (const h of ["ULD", "ULD no", "ULD number", "Actual ULD", "Built on", "ULD ID"]) assert.equal(imp.headerField(h).k, "act", h);
   assert.equal(imp.headerField("Through ULD").k, "thr"); assert.equal(imp.headerField("Exclusive ULD (yes/no)").k, "excl");
