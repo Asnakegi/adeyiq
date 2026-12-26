@@ -236,6 +236,52 @@ test("several sizes per AWB, with pieces per size", () => {
     assert.deepEqual(d(s), [[2, 120, 80, 60]], s);
 });
 
+test("sizes inside free text are read in full, or not at all", () => {
+  const d = (s) => { const r = imp.parseDims(s, ""); return r && plain(r).map((x) => [x.p, x.l, x.w, x.h]); };
+  const ok = {
+    "DIMS: 4 @ 120 x 100 x 150 / 6 @ 80 x 60 x 50 cms": [[4, 120, 100, 150], [6, 80, 60, 50]],
+    "2 skids 120x100x150 call 0900 000000": [[2, 120, 100, 150]],
+    "ROSES IN BOXES 100X40X30 40PCS KEEP COOL": [[40, 100, 40, 30]],
+    "120x80x60x2 100x60x50x3": [[2, 120, 80, 60], [3, 100, 60, 50]],
+    "12Ox80x6O 2pcs": [[2, 120, 80, 60]],
+    "DIM/K100/CMT120-80-60/4": [[4, 120, 80, 60]],
+    "120x80x60 500kg 2 pcs, 100x60x50 200kg 3 pcs": [[2, 120, 80, 60], [3, 100, 60, 50]],
+    "5 pallets 120x100, heights 150,150,140,130,160": [[2, 120, 100, 150], [1, 120, 100, 140], [1, 120, 100, 130], [1, 120, 100, 160]],
+    "3 pallets 120x100 height 150": [[3, 120, 100, 150]],
+    "1,200x800x600 mm 2 pcs": [[2, 120, 80, 60]],
+    "120L x 80W x 60H cm": [[null, 120, 80, 60]],
+    "60x40x30 in boxes 12 ctns": [[12, 60, 40, 30]],
+    "000-12345675 2x120x80x90": [[2, 120, 80, 90]],
+  };
+  for (const [s, want] of Object.entries(ok)) assert.deepEqual(d(s), want, s);
+  // a range, a half-read list or a count that does not match: back to the user, never a part of the sizes
+  for (const s of ["120x80x90-110 cm 3 plts", "2/120x80x60, 1/100x80x50-70", "100-120x80x60", "4 pallets 120x100, heights 150,140", "2/120x80x60, 3 crates 60x40", "BOLTS M10x50x20", "one crate one metre by eighty by ninety", "tel 0900 000000", "000-12345675"])
+    assert.equal(d(s), null, s);
+});
+
+test("import: sizes in a Remarks column, unclear sizes named, volume compared with the sizes", () => {
+  const r = imp.rowsToShips([["AWB", "Goods", "Pieces", "Weight", "Volume m3", "Remarks"],
+    ["000-10000011", "Flowers", "10", "500", "", "DIMS: 4 @ 120 x 100 x 150 / 6 @ 80 x 60 x 50 cms"],
+    ["000-10000022", "Parts", "2", "90", "", "120x80x90-110 cm"],
+    ["000-10000033", "Tools", "1", "40", "", "keep dry"],
+    ["000-10000044", "Paper", "2", "80", "5.0", "2 pcs 100x50x50"],
+    ["000-10000055", "Books", "2", "80", "0.5", "2 skids 100x50x50"]]);
+  assert.deepEqual(plain(brief(r)).map((x) => [x[0], x[1], x[3]]), [["000-10000011", 4, "120x100x150"], ["000-10000011", 6, "80x60x50"], ["000-10000044", 2, "100x50x50"], ["000-10000055", 2, "100x50x50"]]);
+  assert.equal(r.info.read[0].got, "4 × 120×100×150, 6 × 80×60×50");
+  assert.equal(r.info.read[0].at, 2);
+  assert.equal(r.errs.length, 2);
+  assert.deepEqual(plain(r.info.chk), ["000-10000044: the sizes make 0.50 m³, the file says 5 m³"]);
+  const u = imp.rowsToShips([["AWB", "Pieces", "Weight", "Dims"], ["000-10000011", "3", "90", "120x80x90-110 cm"], ["000-10000022", "5", "90", "2/50x40x30"]]);
+  assert.match(u.errs[0], /line 2: no dimensions: “120x80x90-110 cm” is not clear/);
+  assert.ok(u.notes.some((n) => /5 pcs in the pieces column, 2 in the sizes/.test(n)), "one size with fewer pieces than the AWB is flagged");
+});
+
+test("the text size reader stays fast on hostile text", () => {
+  const t0 = performance.now();
+  for (const s of ["1".repeat(1900), "1 x ".repeat(480), "120x100 h " + "150 ".repeat(450), "1,".repeat(900), " ".repeat(1900) + "1", "pcs 1 ".repeat(300), "120x80x60 ".repeat(190), "9".repeat(50000)]) imp.parseDims(s, "", true);
+  assert.ok(performance.now() - t0 < 1500, "took " + Math.round(performance.now() - t0) + " ms");
+});
+
 test("weights and pieces with units and number formats", () => {
   assert.equal(imp.parseWt("1,234.5 kg"), 1234.5);
   assert.equal(imp.parseWt("1.234,5"), 1234.5);

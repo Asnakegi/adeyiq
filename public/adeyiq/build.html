@@ -739,7 +739,7 @@ function parseWt(s,wunit){const v=num(s);if(v==null)return null;const x=String(s
 /* pieces: "3", "3 pcs", "3 PKG", "3/3" */
 function parsePcs(s){if(!/^\s*\d/.test(String(s==null?'':s)))return null;const v=num(s);return v==null?null:Math.round(v)}
 const UCM={mm:0.1,cm:1,m:100,in:2.54};
-function dimUnit(x){return/\d\s*mm\b|\bmm\b|\bmmt\b/.test(x)?'mm':/\d\s*cms?\b|\bcms?\b|\bcmt\b/.test(x)?'cm':/\d\s*(in|inch|inches|ins)\b|\b(inch|inches|inh)\b|\d\s*("|″|'')/.test(x)?'in':/\d\s*(m|mtrs?|metres?|meters?)\b|\b(mtrs?|metres?|meters?)\b/.test(x)?'m':''}
+function dimUnit(x){return/\d\s*mm\b|\bmm\b|\bmmt\b/.test(x)?'mm':/\d\s*cms?\b|\bcms?\b|\bcmt\b/.test(x)?'cm':/\d\s*(inch|inches|ins|in(?!\s+(?!x\b|by\b)[a-z]{2}))\b|\b(inch|inches|inh)\b|\d\s*("|″|'')/.test(x)?'in':/\d\s*(m|mtrs?|metres?|meters?)\b|\b(mtrs?|metres?|meters?)\b/.test(x)?'m':''}
 const PCW='pcs?|pces?|pieces?|pkgs?|packages?|ctns?|cartons?|colli|plts?|pallets?|units?|boxes|box';
 /* one size: "120x80x60", "120*80*60", "120 X 80 X 60", "L120 W80 H60", "120/80/60", with an optional piece count
    ("2/120x80x60", "2 @ 120x80x60", "120x80x60 (2)", "2 pcs 120x80x60"). strict: only x or * between numbers. */
@@ -757,10 +757,42 @@ function dimSeg(t,def,strict){let x=t.toLowerCase(),p=null;if(/^\d{1,2}[/.-]\d{1
     v=[ns[a][0],ns[a+1][0],ns[a+2][0]]}
   const d=v.map(n=>Math.round(num(n)*f*10)/10);if(!d.every(n=>n>0))return null;return{p:p>0?p:null,l:d[0],w:d[1],h:d[2],u}}
 /* one cell may hold several sizes: "2/120x80x60, 1/60x40x40" or one per line */
-function parseDims(s,def,strict){s=String(s==null?'':s).replace(/[×✕✖]/g,'x').trim();if(!/\d/.test(s))return null;
+function dimList(s,def,strict){s=String(s==null?'':s).replace(/[×✕✖]/g,'x').trim();if(!/\d/.test(s))return null;
   const segs=s.split(new RegExp('[;\\n\\r|]+|,(?=\\s*\\d+\\s*(?:'+PCW+')?\\s*[/@=:])|,\\s+(?=\\d)|\\s+(?:and|&|\\+)\\s+','i')).map(x=>x.trim()).filter(Boolean);
   let out=segs.map(x=>dimSeg(x,def,strict));if(out.some(x=>!x)){const one=dimSeg(s.replace(/\s*,\s*/g,' x '),def,strict);out=one&&segs.length<=3?[one]:out.filter(Boolean)}
   return out.length?out:null}
+/* sizes inside free text ("DIMS: 4 @ 120 x 100 x 150 / 6 @ 80 x 60 x 50 cms", "2 skids 120x100x150 call ...", Cargo-IMP
+   "CMT120-80-60/4", "5 pallets 120x100, heights 150,150,140,130,160"). All or nothing: a range ("90-110") or a size that is
+   only partly readable gives 'unsure', and the line goes back to the user. Nothing is guessed. */
+const PCT=PCW+'|skids?|crates?|cases?|drums?|rolls?|bags?|bundles?|bales?';
+const DTX=(()=>{const N='(\\d{1,3},\\d{3}(?=\\s*[a-z]{0,2}\\s*[x*])|\\d+(?:\\.\\d{1,3}|,\\d{1,2}(?!\\d))?)',NZ='(\\d{1,3},\\d{3}(?!\\d|\\s*[x*])|\\d+(?:\\.\\d{1,3}|,\\d{1,2}(?!\\d|\\s*[x*]))?)',
+  U='\\s*(mm|cms?|mtrs?|met(?:re|er)s?|m(?![a-wyz])|inch(?:es)?|"|in(?=\\s*(?:$|[x*,;/)])))?',S='\\s*(?:x|\\*|by)\\s*';
+  return{tri:new RegExp('(?<!\\w)'+N+U+'l?'+S+N+U+'[wb]?'+S+NZ+U+'h?(?:'+S+'(\\d{1,4})(?![\\d.,]*\\d))?(?!\\s*[x*]\\s*\\d)','g'),
+    foot:new RegExp('(?<!\\w)'+N+U+S+NZ+U+'[\\s,;:]*(?:heights?|hgts?|ht|h)[\\s:=]*(\\d{2,3}(?:[\\s,/&]+(?:and\\s+)?\\d{2,3})*)(?!\\d)'+U),
+    pre:[new RegExp('(?<![\\d.,-])(\\d{1,4})\\s*(?:'+PCT+')\\b[\\s:=@,(-]*(?:(?:of|each|dims?|sizes?|at)\\b[\\s:=]*)*$'),/(?<![\d.,-])(\d{1,4})\s*[@\/=]\s*$/],
+    post:[new RegExp('^[\\s,(=:@/-]*(?:x\\s*)?(\\d{1,4})\\s*(?:'+PCT+')\\b'),/^\s*\(\s*x?\s*(\d{1,4})\s*\)/,/^\s*[\/=]\s*(\d{1,4})(?![\d.]|\s*[@x*\/-])/]}})();
+const dimU=u=>!u?'':u==='"'||u[0]==='i'?'in':u==='mm'?'mm':u[0]==='c'?'cm':'m';
+function dimText(s,def){let x=String(s).toLowerCase().replace(/(\d)o(?=[\do]*(?:[\sx*,;)]|$))/g,(_,d)=>d+'0');if(x.length>2000||!/\d/.test(x))return null;
+  const cnt=(t,L)=>{for(const r of L){const m=t.match(r);if(m&&+m[1]>0)return+m[1]}return null},mkD=(p,v,u,d)=>{const f=UCM[u||d||'cm'],n=v.map(q=>Math.round(num(q)*f*10)/10);return{p,l:n[0],w:n[1],h:n[2],u:u||''}};
+  const imp=[...x.matchAll(/(cmt|inh)(\d+)-(\d+)-(\d+)\/(\d+)/g)];
+  if(imp.length)return imp.length===(x.match(/(cmt|inh)\s*\d/g)||[]).length?imp.map(m=>mkD(+m[5],[m[2],m[3],m[4]],m[1]==='inh'?'in':'cm')):'unsure';
+  const T=[...x.matchAll(DTX.tri)],left=t=>/\d\s*(?:mm|cms?|m|in)?\s*(?:x|\*)\s*\d/.test(t);
+  if(!T.length){const m=x.match(DTX.foot);if(!m)return left(x)?'unsure':null;
+    const hs=m[5].split(/[^\d]+/).filter(Boolean),p=cnt(x.slice(0,m.index),DTX.pre),u=dimU(m[6]||m[4]||m[2]);
+    if(left(x.slice(0,m.index)+' ; '+x.slice(m.index+m[0].length))||(p&&hs.length>1&&p!==hs.length))return'unsure';
+    if(hs.length===1)return[mkD(p,[m[1],m[3],hs[0]],u,def)];
+    const by=new Map();hs.forEach(h=>by.set(h,(by.get(h)||0)+1));return[...by].map(([h,k])=>mkD(k,[m[1],m[3],h],u,def))}
+  let at=0,rest='';const G=T.map(m=>{const b=x.slice(at,m.index);at=m.index+m[0].length;rest+=b+' ; ';return{m,b}});rest+=x.slice(at);
+  if(left(rest))return'unsure';
+  for(let i=0;i<G.length;i++){const{m,b}=G[i],a=i+1<G.length?G[i+1].b:x.slice(at),r=a.match(/^\s*(?:-|–|~|to)\s*(\d+)(?!\d|\s*[@\/x*])/),q=b.match(/(\d+)\s*(?:-|–|~|to)\s*$/);
+    if((r&&+r[1]>num(m[5])&&!new RegExp('^\\s*(?:'+PCT+')\\b').test(a.slice(r[0].length)))||(q&&+q[1]>=20))return'unsure';G[i].a=a}
+  const any=G.map(({m})=>dimU(m[6]||m[4]||m[2])).find(Boolean)||'',before=cnt(G[0].b,DTX.pre)!=null,kg=t=>t.replace(/^[\s,;@/-]*\d+(?:[.,]\d+)?\s*(?:kgs?|lbs?)\b/,'');
+  return G.map(({m,b,a})=>{let v=[m[1],m[3],m[5]],p=null,u=dimU(m[6]||m[4]||m[2])||any;
+    if(m[7]){const f=+m[1],l=+m[7];if(f<=l&&Number.isInteger(f)){p=f;v=[m[3],m[5],m[7]]}else p=l}else p=before?cnt(b,DTX.pre):cnt(kg(a),DTX.post);
+    return mkD(p,v,u,def)})}
+/* the plain reader first; the text reader when it finds sizes the plain one missed. Marked .txt so the import summary lists them */
+function parseDims(s,def,strict){if(String(s==null?'':s).length>2000)return null;const a=dimList(s,def,strict),t=String(s==null?'':s).replace(/[×✕✖]/g,'x').trim(),b=dimText(t,def);
+  if(b==='unsure')return null;if(b&&b.length>(a?a.length:0)){b.txt=true;return b}return a}
 /* which row is the header: the first rows may be a title, flight or company lines */
 function findHeader(rows){let best=-1,bs=0;
   for(let i=0;i<Math.min(rows.length,40);i++){const f=new Set();let nums=0;
@@ -791,6 +823,8 @@ function rowsToShips(rows){rows=(Array.isArray(rows)?rows:[]).map(r=>Array.isArr
   const list=[],errs=[],notes=[],info={hdr:-1,cols:[],ignored:[],guessed:[],skip:{},title:0,split:0,rule:IMP_RULE};
   const blankRow=r=>r.every(c=>c.trim()==='');if(rows.every(blankRow))return{list,errs:['the file is empty'],notes,info};
   const skip=w=>{info.skip[w]=(info.skip[w]||0)+1};
+  /* read: sizes found inside text, for the user to check; chk: sizes that do not agree with the volume in the file */
+  info.read=[];info.chk=[];
   /* header row (sometimes two rows: "Dimensions (cm)" above "L | W | H") */
   const hi=findHeader(rows);let hdr=[],start=0;
   if(hi>=0){hdr=rows[hi].map(c=>c.trim());start=hi+1;const nx=(rows[hi+1]||[]).map(c=>c.trim());
@@ -799,7 +833,8 @@ function rowsToShips(rows){rows=(Array.isArray(rows)?rows:[]).map(r=>Array.isArr
   const n=Math.max(0,...rows.map(r=>r.length)),best=[];for(let i=0;i<n;i++)best.push(hdr[i]?headerField(hdr[i]):{k:'',s:0});
   const m={},used=new Set();
   for(const k in FNAME){let b=-1;best.forEach((x,i)=>{if(x.k===k&&(b<0||x.s>best[b].s))b=i});if(b>=0){m[k]={i:b,label:hdr[b],unit:best[b].unit,wunit:best[b].wunit};used.add(b)}}
-  best.forEach((x,i)=>{if(x.k==='chg'||x.k==='vol'){used.add(i);info.ignored.push({col:colName(i),label:hdr[i],why:x.k==='chg'?'chargeable weight is not gross weight':'volume: the sizes are used instead'})}});
+  best.forEach((x,i)=>{if(x.k==='chg'||x.k==='vol'){used.add(i);info.ignored.push({col:colName(i),label:hdr[i],why:x.k==='chg'?'chargeable weight is not gross weight':'volume: the sizes are used, and compared with it'})}});
+  const volI=best.findIndex((x,i)=>x.k==='vol'&&!/ft|feet|cu\.? ?in|lit|cm3|cc\b/i.test(hdr[i]));
   info.guessed=guessCols(rows,start,m,used,i=>hi<0||!hdr[i]);
   /* no AWB column: a piece / item reference labels the lines instead of "No AWB 1, 2 …" */
   if(!m.awb&&m.ref){m.awb=m.ref;notes.push(`no AWB column: "${m.ref.label}" is used as the label of each line`)}delete m.ref;
@@ -822,14 +857,19 @@ function rowsToShips(rows){rows=(Array.isArray(rows)?rows:[]).map(r=>Array.isArr
     if(!/^\d{3}[-\s]?\d{8}$/.test(awb)&&r.some(c=>/^(grand\s*|sub\s*)?totals?\b/i.test(c.trim()))){skip('total line');continue}
     let lines=m.dims?parseDims(raw(r,'dims'),du):null,fromNat=false;
     if(!lines&&m.l&&m.w&&m.h){const l=lenOf(r,'l'),w=lenOf(r,'w'),h=lenOf(r,'h');if(l||w||h)lines=[{p:null,l,w,h}]}
-    if(!lines&&cell(r,'nat')){lines=parseDims(raw(r,'nat'),du,true);fromNat=!!lines}
+    let src=m.dims?raw(r,'dims'):'';
+    if(!lines&&cell(r,'nat')){lines=parseDims(raw(r,'nat'),du,true);fromNat=!!lines;if(lines)src=raw(r,'nat')}
+    /* last place to look: columns nobody claimed, such as Remarks. Only when one of them holds sizes */
+    if(!lines){const c=r.map((v,i)=>used.has(i)||!/\d\s*(?:mm|cms?|m|in)?\s*(?:x|\*|×|by)\s*\d/i.test(v)?null:{i,v,d:parseDims(v,du,true)}).filter(c=>c&&c.d);if(c.length===1){lines=c[0].d;lines.txt=true;src=c[0].v}}
+    if(lines&&lines.txt)info.read.push({at,src:String(src).replace(/\s+/g,' ').trim().slice(0,90),got:lines.map(d=>`${d.p?d.p+' × ':''}${d.l}×${d.w}×${d.h}`).join(', ')});
+    const unread=!lines&&/\d/.test(src)?String(src).replace(/\s+/g,' ').trim().slice(0,60):'';
     const o={at,awb,nat:cell(r,'nat'),pcs:parsePcs(cell(r,'pcs')),wt:parseWt(cell(r,'wt'),m.wt&&m.wt.wunit),wpp:parseWt(cell(r,'wpp'),m.wpp&&m.wpp.wunit),
-      shc:cell(r,'shc'),dg:cell(r,'dg'),sub:cell(r,'sub'),un:cell(r,'un'),excl:cell(r,'excl'),ohg:cell(r,'ohg'),cl:cell(r,'cl'),deck:cell(r,'deck'),rate:cell(r,'rate'),prio:cell(r,'prio'),org:cell(r,'org'),dst:cell(r,'dst'),inb:cell(r,'inb'),rdy:cell(r,'rdy'),st:cell(r,'st'),thr:cell(r,'thr'),act:cell(r,'act'),lines:(lines||[]).map(d=>({...d,at}))};
+      shc:cell(r,'shc'),dg:cell(r,'dg'),sub:cell(r,'sub'),un:cell(r,'un'),excl:cell(r,'excl'),ohg:cell(r,'ohg'),cl:cell(r,'cl'),deck:cell(r,'deck'),rate:cell(r,'rate'),prio:cell(r,'prio'),org:cell(r,'org'),dst:cell(r,'dst'),inb:cell(r,'inb'),rdy:cell(r,'rdy'),st:cell(r,'st'),thr:cell(r,'thr'),act:cell(r,'act'),lines:(lines||[]).map(d=>({...d,at})),unread,vol:volI>=0?num(r[volI])||0:0};
     if(fromNat)notes.push(`line ${at}: sizes read from the goods text`);
     if(m.awb&&!awb&&!o.nat&&prev&&(o.lines.length||o.pcs||o.wt)){
       if(!(o.wt>0)&&!(o.wpp>0)&&(prev.wt>0||prev.wpp>0)&&o.lines.length&&(!o.act||o.act===prev.act)){if(o.lines.length===1&&o.lines[0].p==null&&o.pcs)o.lines[0].p=o.pcs;
         /* pieces on every row = pieces per row, not the AWB total */
-        if(o.pcs!=null&&!prev.more&&prev.lines.length===1&&prev.lines[0].p==null&&prev.pcs)prev.lines[0].p=prev.pcs;prev.lines.push(...o.lines);prev.more=true;continue}
+        if(o.pcs!=null&&!prev.more&&prev.lines.length===1&&prev.lines[0].p==null&&prev.pcs)prev.lines[0].p=prev.pcs;if(o.vol)prev.vol=0;prev.lines.push(...o.lines);prev.more=true;continue}
       for(const k of ['awb','nat','shc','dg','sub','un','excl','ohg','cl','deck','rate','prio','org','dst','inb','rdy','st','thr','act'])if(!o[k])o[k]=prev[k]}
     groups.push(o);prev=o}
   if(!groups.length&&!Object.keys(info.skip).length)errs.push('no cargo lines under the header: fill one line per AWB (weight and sizes are required)');
@@ -838,15 +878,16 @@ function rowsToShips(rows){rows=(Array.isArray(rows)?rows:[]).map(r=>Array.isArr
     if(L.length===1&&un.length)L[0].p=g.pcs||1;
     else if(un.length===1)un[0].p=g.pcs>known?g.pcs-known:(g.pcs||1);
     else if(un.length){un.forEach(d=>d.p=1);notes.push(`line ${g.at}: pieces per size missing, 1 each assumed`)}
-    const tot=L.reduce((a,d)=>a+d.p,0);if(L.length>1&&g.pcs&&!g.more&&g.pcs!==tot)notes.push(`line ${g.at}: ${g.pcs} pcs in the pieces column, ${tot} in the sizes, the sizes are used`);
+    const tot=L.reduce((a,d)=>a+d.p,0);if(g.pcs&&!g.more&&g.pcs!==tot)notes.push(`line ${g.at}: ${g.pcs} pcs in the pieces column, ${tot} in the sizes, the sizes are used`);
     const vol=L.map(d=>d.p*d.l*d.w*d.h),V=vol.reduce((a,b)=>a+b,0);let left=g.wt;
+    if(g.vol>=0.05&&V>0&&(V/1e6/g.vol<0.7||V/1e6/g.vol>1.4))info.chk.push(`${g.awb||'line '+g.at}: the sizes make ${(V/1e6).toFixed(2)} m³, the file says ${g.vol} m³`);
     if(L.length>1){info.split++;notes.push(`${g.awb||'line '+g.at}: ${L.length} sizes${g.wt>0?`, ${g.wt} kg shared by volume`:''}`)}
     const dgRaw=String(g.dg||'').trim();
     L.forEach((d,j)=>{let wt;if(g.wt>0){wt=j===L.length-1?Math.round(left*10)/10:Math.round((V?g.wt*vol[j]/V:g.wt/L.length)*10)/10;left-=wt}else wt=g.wpp>0?g.wpp*d.p:0;
       const s=mk({awb:g.awb,pcs:d.p,l:d.l,w:d.w,h:d.h,wt,nat:g.nat,shc:g.shc,dg:dgRaw,sub:g.sub,un:g.un,excl:/^(y|yes|true|1|x)$/i.test(g.excl),ohg:num(g.ohg)||0,cl:/^(y|yes|true|1|x)$/i.test(g.cl),deck:g.deck,rate:num(g.rate)||0,prio:g.prio,org:g.org,dst:g.dst,inb:g.inb,rdy:whenOf(g.rdy),st:g.st,thr:/^(y|yes|true|1|x)$/i.test(g.thr),act:g.act});
       /* no DG class in the file = not dangerous goods */
       if(j===0&&!s.dg&&dgRaw&&!/^(no|n|none|nil|non[\s-]?dg|gen|general|-|0|na|n\/a)$/i.test(dgRaw))notes.push(`line ${g.at}: DG "${dgRaw}" has no class, loaded as non-DG, check it`);
-      const e=validate(s,true);if(e){errs.push(`line ${d.at}: ${FERR[e]||e}`);skip(FERR[e]||'out of limits');return}
+      const e=validate(s,true);if(e){errs.push(`line ${d.at}: ${FERR[e]||e}${FERR[e]==='no dimensions'&&g.unread?`: “${g.unread}” is not clear, type the size by hand`:''}`);skip(FERR[e]||'out of limits');return}
       if(j===0&&s.dg&&s.dg!=='9'&&!/^UN\d{4}$/.test(s.un))notes.push(`line ${g.at}: DG class ${s.dg} has no UN number`);
       if(!s.awb)s.awb=nextNoAwb(list);list.push(s)})}
   return{list,errs,notes,info}}
@@ -2090,6 +2131,8 @@ function showImport(name,n,errs,notes,info){const li=a=>a.length?`<ul>${a.map(x=
   if(info.ignored&&info.ignored.length)h.push(`<p class="note">Not used:</p>${li(info.ignored.map(x=>`“${esc(x.label)}” (column ${esc(x.col)}): ${esc(x.why)}`))}`);
   if(errs.length)h.push(`<p class="note">Skipped ${errs.length} line${errs.length>1?'s':''}${sk.length?`: ${sk.join(', ')}`:''}</p>${li(errs.slice(0,5).map(esc).concat(more(errs,5)))}`);
   else if(sk.length)h.push(`<p class="note">Left out: ${sk.join(', ')}</p>`);
+  if(info.chk&&info.chk.length)h.push(`<p class="note"><b>Sizes and volume do not agree</b> (wrong unit, or pieces missing?):</p>${li(info.chk.slice(0,10).map(esc).concat(more(info.chk,10)))}`);
+  if(info.read&&info.read.length)h.push(`<p class="note"><b>Sizes read from text</b>, check them:</p>${li(info.read.slice(0,10).map(x=>`line ${x.at}: “${esc(x.src)}” → <b>${esc(x.got)}</b> cm`).concat(more(info.read,10)))}`);
   if(notes.length)h.push(`<p class="note">Check:</p>${li(notes.slice(0,6).map(esc).concat(more(notes,6)))}`);
   h.push(`<p class="note">${esc(info.rule||IMP_RULE)} Chargeable or volume weight is never used as gross weight.</p>`);
   $('upSumT').textContent='Import: '+String(name).slice(0,80);$('upSumB').innerHTML=h.join('');$('upSum').hidden=false}
