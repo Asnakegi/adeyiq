@@ -269,6 +269,7 @@ test("import: sizes in a Remarks column, unclear sizes named, volume compared wi
   assert.deepEqual(plain(brief(r)).map((x) => [x[0], x[1], x[3]]), [["000-10000011", 4, "120x100x150"], ["000-10000011", 6, "80x60x50"], ["000-10000044", 2, "100x50x50"], ["000-10000055", 2, "100x50x50"]]);
   assert.equal(r.info.read[0].got, "4 × 120×100×150, 6 × 80×60×50");
   assert.equal(r.info.read[0].at, 2);
+  assert.deepEqual(plain(r.info.cols.find((c) => c.k === "dims")), { k: "dims", name: "Dimensions", col: "F", label: "Remarks", guessed: true }, "a guessed column still shows its own header");
   assert.equal(r.errs.length, 2);
   assert.deepEqual(plain(r.info.chk), ["000-10000044: the sizes make 0.50 m³, the file says 5 m³"]);
   const u = imp.rowsToShips([["AWB", "Pieces", "Weight", "Dims"], ["000-10000011", "3", "90", "120x80x90-110 cm"], ["000-10000022", "5", "90", "2/50x40x30"]]);
@@ -340,6 +341,7 @@ test("sample: no header row, columns guessed from content", () => {
   const r = readFixture("no-header.csv");
   assert.equal(r.info.hdr, -1);
   assert.deepEqual(plain(r.info.guessed).sort(), ["awb", "dims", "nat", "pcs", "wt"]);
+  assert.ok(r.info.cols.every((c) => c.label === ""), "no header row: every column says no header");
   assert.deepEqual(plain(brief(r)), [["071-30000011", 10, 250, "100x50x40"], ["071-30000022", 2, 40, "60x40x40"], ["071-30000033", 1, 800, "200x120x100"]]);
   assert.equal(r.list[0].nat, "Fresh flowers");
 });

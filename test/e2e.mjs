@@ -862,7 +862,7 @@ console.log("\nMessy real-world manifests (synthetic samples in test/fixtures/ma
   check(sd.length === 2 && sd[0][1] === 2 && sd[1][1] === 1 && Math.round((sd[0][2] + sd[1][2]) * 10) === 6000 && /2 shipments added/.test(d.toast), `"2/120x80x60, 1/60x40x40" becomes two lines with 2 and 1 pieces (${JSON.stringify(sd)})`);
   const x = await up("remarks.csv", 'AWB,Goods,Pieces,Weight,Volume m3,Remarks\n000-10000011,Flowers,10,500,,DIMS: 4 @ 120 x 100 x 150 / 6 @ 80 x 60 x 50 cms <img src=x onerror=window.__xd=1>\n000-10000022,Parts,2,90,,120x80x90-110 cm\n000-10000044,Paper,2,80,5.0,2 pcs 100x50x50\n');
   const sx = await shipsNow();
-  check(sx.length === 3 && sx[0][1] === 4 && sx[0][3] === "120x100x150" && sx[1][1] === 6 && /Sizes read from text/.test(x.sum) && /4 × 120×100×150, 6 × 80×60×50/.test(x.sum) && /do not agree/.test(x.sum) && /Skipped 1 line/.test(x.sum),
+  check(sx.length === 3 && sx[0][1] === 4 && sx[0][3] === "120x100x150" && sx[1][1] === 6 && /Sizes read from text/.test(x.sum) && /4 × 120×100×150, 6 × 80×60×50/.test(x.sum) && /do not agree/.test(x.sum) && /Skipped 1 line/.test(x.sum) && /Dimensions ← “Remarks” \(column F\)/.test(x.sum),
     "sizes written in a Remarks column are read and listed to check, a range is not guessed, and a wrong volume is flagged (" + JSON.stringify(sx.map((s) => s[3])) + ")");
   check(await js("window.__xd===undefined&&!document.querySelector('#upSum img')"), "remarks text is shown as text in the import summary");
   // the downloadable template: the button points at a real file, and a filled template imports

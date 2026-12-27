@@ -841,7 +841,7 @@ function rowsToShips(rows){rows=(Array.isArray(rows)?rows:[]).map(r=>Array.isArr
   if(hi<0){const first=rows.findIndex(r=>(m.awb&&/^\d{3}[-\s]?\d{8}$/.test(String(r[m.awb.i]||'').trim()))||(m.dims&&parseDims(r[m.dims.i],'',true))||r.filter(c=>num(c)!=null&&/^[\d.,\s'’]+/.test(c.trim())).length>=3);
     start=Math.max(0,first);info.title=rows.slice(0,start).filter(r=>!blankRow(r)).length}
   info.hdr=hi;if(!m.wt&&!m.wpp&&!m.dims&&!(m.l&&m.w&&m.h))return{list,errs:['no weight or size columns found. Name the columns like AWB, Pieces, Weight, Dims (or L, W, H), or use the cargo template'],notes,info};
-  info.cols=Object.keys(FNAME).filter(k=>m[k]).map(k=>({k,name:FNAME[k],col:colName(m[k].i),label:m[k].label||'',guessed:!!m[k].guessed}));
+  info.cols=Object.keys(FNAME).filter(k=>m[k]).map(k=>({k,name:FNAME[k],col:colName(m[k].i),label:m[k].label||hdr[m[k].i]||'',guessed:!!m[k].guessed}));
   const cell=(r,k)=>m[k]?String(r[m[k].i]==null?'':r[m[k].i]).replace(/\s+/g,' ').trim():'',raw=(r,k)=>m[k]?String(r[m[k].i]==null?'':r[m[k].i]):'';
   /* sizes in plain numbers with no unit: millimetres or metres are spotted from the whole column */
   let du=(m.dims&&m.dims.unit)||(m.l&&m.l.unit)||(m.w&&m.w.unit)||(m.h&&m.h.unit)||'';
